@@ -61,6 +61,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: controllers
+  flow:
+  - call
+  - n_2915376b0e45
   id: n_08bb59686a0d
   kind: endpoint
   loc:
@@ -71,6 +74,9 @@ nodes:
   class_id: cls_b2e951fcb50b
   count:
   decisions: 0
+  flow:
+  - call
+  - n_b4d223161dcd
   id: n_2915376b0e45
   kind: function
   loc:
@@ -81,6 +87,9 @@ nodes:
   class_id: cls_b2e951fcb50b
   count:
   decisions: 0
+  flow:
+  - call
+  - n_636138555468
   id: n_203f7cbbf624
   kind: function
   loc:
@@ -91,6 +100,9 @@ nodes:
   class_id: cls_b2e951fcb50b
   count:
   decisions: 0
+  flow:
+  - call
+  - n_3a36e57a3991
   id: n_2c5fb0268163
   kind: function
   loc:
@@ -101,6 +113,12 @@ nodes:
   class_id: cls_b2e951fcb50b
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - n_e348f0cf638f
+  - - call
+    - n_b12661b4b862
   id: n_bb9d4823332c
   kind: function
   loc:
@@ -111,6 +129,11 @@ nodes:
   class_id: cls_b2e951fcb50b
   count:
   decisions: 0
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_e348f0cf638f
   kind: function
   loc:
@@ -121,6 +144,9 @@ nodes:
   class_id: cls_b2e951fcb50b
   count:
   decisions: 0
+  flow:
+  - call
+  - ext_1917c66ce540
   id: n_b12661b4b862
   kind: function
   loc:
@@ -167,4 +193,4 @@ nodes:
   self_time_ms:
   terminal_kind: gem
   total_time_ms:
-schema_version: '1.8'
+schema_version: '1.9'

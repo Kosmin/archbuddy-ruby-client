@@ -4,6 +4,7 @@ require "prism"
 require_relative "symbol_table"
 require_relative "grape_dsl"
 require_relative "outcome_arity_counter"
+require_relative "path_count"
 require_relative "escape_scanner"
 require_relative "root_dsl/mixin_dsl"
 require_relative "root_dsl/rake_dsl"
@@ -127,6 +128,7 @@ module Archbuddy
                 line:      node.location.start_line,
                 branches:  counter.branches,
                 decisions: counter.decisions,
+                flow:      counter.flow,
                 outcome_classes: outcomes,
                 escapes:   escapes
               )
@@ -177,6 +179,7 @@ module Archbuddy
                 line:      node.block&.location&.start_line || node.location.start_line,
                 branches:  counter.branches,
                 decisions: counter.decisions,
+                flow:      counter.flow,
                 endpoint:  true,
                 outcome_classes: outcomes,
                 escapes:   escapes
@@ -217,6 +220,7 @@ module Archbuddy
                 line:      node.block&.location&.start_line || node.location.start_line,
                 branches:  counter.branches,
                 decisions: counter.decisions,
+                flow:      counter.flow,
                 outcome_classes: outcomes,
                 escapes:   escapes
               )
@@ -263,11 +267,11 @@ module Archbuddy
         # Computes the two opaque per-method integers the cost model consumes
         # (P3+P9):
         #
-        #   branches  b(n) = Π over decision points of arm-count — the TRUE total
-        #                    number of execution paths through the body. A 5-arm
-        #                    `case` contributes a factor of 5; two binary `if`s
-        #                    contribute 2·2=4. Defaults to 1 (a straight-line
-        #                    body has exactly one path).
+        #   branches  b(n) = the number of use cases through the body, counted by
+        #                    PathCount: arms of one decision ADD, decisions in
+        #                    sequence MULTIPLY, and an arm that returns or raises
+        #                    stops multiplying. A 20-arm `elsif` and a 20-arm `case`
+        #                    are both 21; two independent `if`s are 4. Defaults to 1.
         #   decisions d(n) = raw count of decision points (cyclomatic-style),
         #                    one per branching construct. Defaults to 0.
         #
@@ -276,24 +280,9 @@ module Archbuddy
         # into blocks (do..end / {}) but STOPS at a nested DefNode — an inner def
         # gets its own counts. An empty/nil body yields b=1, d=0.
         #
-        # De-idiomatization (V7/P5): only BUSINESS control flow multiplies into
-        # the `branches` product. Defensive/idiomatic constructs (`&&`/`||`,
-        # safe-nav `&.`, the `||=`/`&&=` operator-write family, modifier+begin
-        # `rescue`, pattern-match predicates) are still COUNTED in `decisions`
-        # but DO NOT inflate `branches` — they pass `business: false` to `record`.
-        #
-        # Arm-counts per construct:
-        #   if/unless/while/until/for  ..... factor 2 (BUSINESS — multiplies b)
-        #   case / case-in  .... conditions.length (+1 when an else is present)
-        #                        (BUSINESS — multiplies b)
-        #   &&/||, rescue-modifier, match-predicate (`x in Pat`), match-required
-        #     (`x => Pat`)  ................. factor 2 (IDIOM — decisions only)
-        #   the `||=`/`&&=` operator-write family (8 target shapes ×2)
-        #                                     factor 2 (IDIOM — decisions only)
-        #   safe navigation `x&.y` (CallNode#safe_navigation?)
-        #                                     factor 2 (IDIOM — decisions only)
-        #   begin/rescue  ...... 1 + (#rescue clauses) (+1 when an else present)
-        #                        (IDIOM — decisions only)
+        # De-idiomatization (V7/P5): `&&`/`||`, `&.`, the `||=`/`&&=` family,
+        # `rescue` and pattern predicates COUNT in `decisions` but are not use
+        # cases, so PathCount adds nothing for them.
         class BranchCounter < Prism::Visitor
           # Operator-write nodes whose `||=`/`&&=` semantics introduce a binary
           # decision (assign-if-unset). The full family across target shapes:
@@ -310,7 +299,7 @@ module Archbuddy
             Prism::CallOrWriteNode, Prism::CallAndWriteNode
           ].freeze
 
-          Counts = Struct.new(:branches, :decisions, keyword_init: true)
+          Counts = Struct.new(:branches, :decisions, :flow, keyword_init: true)
 
           # Maps a Prism node class to its visitor method suffix
           # (LocalVariableOrWriteNode -> "local_variable_or_write_node").
@@ -324,21 +313,16 @@ module Archbuddy
           def self.count(body)
             counter = new
             counter.visit(body) unless body.nil?
-            Counts.new(branches: counter.branches, decisions: counter.decisions)
+            flow = PathCount.expr(body)
+            Counts.new(branches: PathCount.evaluate(flow).total, decisions: counter.decisions, flow: flow)
           end
 
           def initialize
-            @product   = 1 # multiplicative path factor; seeds at 1 so a body with
-            #                no decision points yields b=1 (one straight-line path)
             @decisions = 0
             super()
           end
 
           attr_reader :decisions
-
-          def branches
-            @product
-          end
 
           # --- single-factor (binary) BUSINESS decision points -------------------
           # Each adds one decision and doubles the path count, then descends so
@@ -414,14 +398,10 @@ module Archbuddy
 
           private
 
-          # The single mutation choke point (V7/P5). Every decision point bumps
-          # `@decisions` (diagnostic count of ALL constructs); only BUSINESS
-          # control flow (`business: true`, the default) multiplies the
-          # `branches` product. Idiom constructs pass `business: false` so they
-          # count toward `decisions` but never inflate `branches`.
-          def record(arm_count, business: true)
+          # Every decision point, business or idiom, bumps `decisions`. `branches`
+          # is PathCount's, which reads the body's structure rather than this tally.
+          def record(_arm_count, business: true)
             @decisions += 1
-            @product   *= arm_count if business
           end
 
           def arm_count(case_node)

@@ -74,6 +74,11 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: grape
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_58b68f839b6b
   kind: endpoint
   loc:
@@ -85,6 +90,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: grape
+  flow:
+  - call
+  - n_cc05f2cd1b15
   id: n_d84d6e2eb6aa
   kind: endpoint
   loc:
@@ -96,6 +104,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: grape
+  flow:
+  - call
+  - n_6c8511115ff2
   id: n_3010dd42d76f
   kind: endpoint
   loc:
@@ -106,6 +117,11 @@ nodes:
   class_id: cls_0ab4d24116af
   count:
   decisions: 0
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_7ff7bef1e0a6
   kind: function
   loc:
@@ -117,6 +133,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: middleware
+  flow:
+  - call
+  - ext_aee06ef39ebc
   id: n_4bb49bbe2243
   kind: function
   loc:
@@ -128,6 +147,11 @@ nodes:
   class_id: cls_7c3b142246ad
   count:
   decisions: 0
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_76d73aad4ead
   kind: function
   loc:
@@ -138,6 +162,9 @@ nodes:
   class_id: cls_7c3b142246ad
   count:
   decisions: 0
+  flow:
+  - call
+  - ext_2d22aa53ff36
   id: n_b67fd83e64f3
   kind: function
   loc:
@@ -149,6 +176,12 @@ nodes:
   class_id: cls_fd9dff2c5c3d
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - ext_4de993c31d67
+  - - call
+    - ext_922b359bb2d6
   id: n_4dd310d48dad
   kind: function
   loc:
@@ -161,6 +194,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: rake
+  flow:
+  - call
+  - n_cc05f2cd1b15
   id: n_f14839693d81
   kind: function
   loc:
@@ -172,6 +208,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: script
+  flow:
+  - call
+  - n_cc05f2cd1b15
   id: n_0aa96b7ad3fc
   kind: function
   loc:
@@ -183,6 +222,11 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: script
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_998afcdd8d06
   kind: function
   loc:
@@ -249,4 +293,4 @@ nodes:
   self_time_ms:
   terminal_kind: unknown
   total_time_ms:
-schema_version: '1.8'
+schema_version: '1.9'

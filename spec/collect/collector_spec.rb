@@ -353,8 +353,8 @@ RSpec.describe "Collector end-to-end (K-1..K-8)" do
 end
 
 RSpec.describe Archbuddy::Collect::Adapters::Ruby::BranchCounter do
-  # b(n) = Π over decision points of arm-count (TRUE total execution paths);
-  # d(n) = raw decision-point count. Worked snippets pin both. (P3+P9)
+  # b(n) = use cases through the body: arms ADD, sequences MULTIPLY, an arm that
+  # returns or raises stops multiplying. d(n) = raw decision-point count.
   def counts_for(method_src)
     body = Prism.parse(method_src).value.statements.body.first.body
     c = described_class.count(body)
@@ -368,19 +368,19 @@ RSpec.describe Archbuddy::Collect::Adapters::Ruby::BranchCounter do
     "guard-if => (2, 1)" => [
       "def m(a)\n  return 1 if a\nend", [2, 1]
     ],
-    "5-way case, no else => (5, 1)" => [
+    # No else is the fall-through use case, exactly as for `if` without else.
+    "5-way case, no else => (6, 1)" => [
       "def m(a)\n  case a\n  when 1 then 1\n  when 2 then 2\n" \
-      "  when 3 then 3\n  when 4 then 4\n  when 5 then 5\n  end\nend", [5, 1]
+      "  when 3 then 3\n  when 4 then 4\n  when 5 then 5\n  end\nend", [6, 1]
     ],
     "5-way case + else => (6, 1)" => [
       "def m(a)\n  case a\n  when 1 then 1\n  when 2 then 2\n" \
       "  when 3 then 3\n  when 4 then 4\n  when 5 then 5\n  else 0\n  end\nend", [6, 1]
     ],
-    # V7/P5 de-idiomatized: only the business `if a` (×2) and the nested
-    # modifier-`if b` (×2) multiply b => 4. The `||=` and `&.` idioms still
-    # COUNT in decisions (4 total) but no longer inflate branches.
-    "||= + if + nested modifier-if + safe-nav => (4, 4)" => [
-      "def m(a, b)\n  x ||= 5\n  if a\n    y = 1 if b\n  end\n  a&.foo\nend", [4, 4]
+    # The nested `if b` only runs inside `if a`: a&b, a&!b, !a => 3. The `||=`
+    # and `&.` idioms still COUNT in decisions (4 total) but add no use case.
+    "||= + if + nested modifier-if + safe-nav => (3, 4)" => [
+      "def m(a, b)\n  x ||= 5\n  if a\n    y = 1 if b\n  end\n  a&.foo\nend", [3, 4]
     ],
     # V7/P5: begin/rescue is a defensive idiom — counted in decisions (1) but
     # no longer multiplies branches (was 4 = happy+2 rescue+else arms).
@@ -401,6 +401,62 @@ RSpec.describe Archbuddy::Collect::Adapters::Ruby::BranchCounter do
 
   it "multiplies arm-counts across independent decision points (two binary ifs => 4)" do
     expect(counts_for("def m(a, b)\n  x if a\n  y if b\nend")).to eq([4, 2])
+  end
+
+  # The rule: a function scores by the use cases flowing through it, so the same
+  # set of use cases scores the same whatever syntax spells it.
+  def elsif_chain(arms, with_else:)
+    lines = ["def m(a)", "  if a == 0", "    0"]
+    (1...arms).each { |i| lines += ["  elsif a == #{i}", "    #{i}"] }
+    lines += ["  else", "    -1"] if with_else
+    (lines + ["  end", "end"]).join("\n")
+  end
+
+  def case_chain(arms, with_else:)
+    lines = ["def m(a)", "  case a"] + (0...arms).map { |i| "  when #{i} then #{i}" }
+    lines << "  else -1" if with_else
+    (lines + ["  end", "end"]).join("\n")
+  end
+
+  it "scores an elsif chain and a case over the same arms identically (20 arms => 21)" do
+    [true, false].each do |with_else|
+      [elsif_chain(20, with_else: with_else), case_chain(20, with_else: with_else)].each do |src|
+        expect(Prism.parse(src).errors).to be_empty
+      end
+      elsif_b, = counts_for(elsif_chain(20, with_else: with_else))
+      case_b, = counts_for(case_chain(20, with_else: with_else))
+      expect(elsif_b).to eq(case_b)
+      expect(elsif_b).to eq(21)
+    end
+  end
+
+  it "still grows with every use case added (11 arms < 21 arms)" do
+    expect(counts_for(elsif_chain(10, with_else: true)).first).to eq(11)
+    expect(counts_for(elsif_chain(10, with_else: true)).first).to be < counts_for(elsif_chain(20, with_else: true)).first
+  end
+
+  it "does not multiply guard clauses with the code after them (3 guards + body => 4)" do
+    src = "def m(a, b, c)\n  return if a\n  raise 'x' unless b\n  return 1 if c\n  work\nend"
+    expect(counts_for(src)).to eq([4, 3])
+  end
+
+  it "multiplies what runs after a decision only on the paths that reach it" do
+    src = "def m(a, b)\n  return 1 if a\n  x if b\nend"
+    expect(counts_for(src).first).to eq(3) # a; !a&b; !a&!b
+  end
+
+  it "multiplies decisions nested in a case arm into that arm only" do
+    src = "def m(a, b)\n  case a\n  when 1 then (b ? 1 : 2)\n  when 2 then 3\n  else 4\n  end\nend"
+    expect(counts_for(src).first).to eq(4) # 2 + 1 + 1
+  end
+
+  it "ends an iteration, not the method, on next inside a block" do
+    src = "def m(items)\n  items.each do |i|\n    next if i.nil?\n    i.save if i.dirty?\n  end\n  done\nend"
+    expect(counts_for(src).first).to eq(3) # nil; dirty; clean
+  end
+
+  it "counts a business decision nested inside an idiom" do
+    expect(counts_for("def m(a, d)\n  a && (d ? 1 : 2)\nend")).to eq([2, 2])
   end
 end
 

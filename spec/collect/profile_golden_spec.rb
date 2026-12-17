@@ -39,6 +39,13 @@ require "support/golden_corpus"
 # identical. All five id-map goldens and the cron ledger are byte-untouched.
 # NEITHER documented regeneration trigger applied — no corpus changed and this
 # is not the profile migration — so the re-baseline is deliberate, not drift.
+#
+# RE-BASELINED A THIRD TIME, BY the arm-aware flow (graph schema 1.8 -> 1.9).
+# Every method node now carries an OPTIONAL `flow`: its use-case structure with
+# each call left as a slot naming the callee's opaque id. Audited before
+# committing: five changed `schema_version` lines, 44 added `flow:` blocks (one
+# per method node), ZERO other removed lines, and all five id-map goldens plus
+# the cron ledger byte-untouched — no node, edge or entrypoint moved.
 RSpec.describe "profile migration golden" do
   Archbuddy::GoldenCorpus.corpora.each_key do |corpus|
     describe "corpus #{corpus.inspect}" do

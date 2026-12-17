@@ -42,7 +42,9 @@ module Archbuddy
       # edges carry no histogram at all — which a consumer cannot distinguish
       # from an honest ABSENT, silently corrupting the very signal the
       # histogram exists to supply and presenting as an inflated unknown rate.
-      COLLECTOR_VERSION = 3
+      # 4 = branches counts use cases (PathCount): arms add, sequences multiply,
+      # exits stop multiplying. A DefinitionPass change; same one-forced-re-parse cost.
+      COLLECTOR_VERSION = 4
 
       CACHE_SUBDIR = ".cache"
 

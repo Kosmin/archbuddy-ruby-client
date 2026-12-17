@@ -65,6 +65,11 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: jobs
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_93b1ac109eaa
   kind: function
   loc:
@@ -76,6 +81,11 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: jobs
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_7877ceb3b214
   kind: function
   loc:
@@ -87,6 +97,11 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: jobs
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_b4b437660fdf
   kind: function
   loc:
@@ -98,6 +113,11 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: jobs
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_f7141eb9e4ff
   kind: function
   loc:
@@ -108,6 +128,20 @@ nodes:
   class_id: cls_2f1beb79b252
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - n_b4b437660fdf
+  - - call
+    - n_f7141eb9e4ff
+  - - call
+    - n_7877ceb3b214
+  - - call
+    - ext_bdf94d645d27
+  - - call
+    - n_93b1ac109eaa
+  - - call
+    - ext_c8d490cb8b9d
   id: n_edf9d4997e6e
   kind: function
   loc:
@@ -120,6 +154,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: rake
+  flow:
+  - call
+  - n_f7141eb9e4ff
   id: n_00a3f5985cdf
   kind: function
   loc:
@@ -146,4 +183,4 @@ nodes:
   self_time_ms:
   terminal_kind: unknown
   total_time_ms:
-schema_version: '1.8'
+schema_version: '1.9'

@@ -61,11 +61,14 @@ module Archbuddy
       #              from the EscapeScanner (yield / used-&blk / block_given?
       #              / callable-param.call / dynamic meta-send). Emitted on
       #              the graph only when TRUE (absent = false).
+      # - flow:      the body's PathCount expression in wire form, each call slot
+      #              naming its callee's real_key: ["call", key]. nil for nodes
+      #              with no parsed body (sinks, generated methods).
       RawNode = Struct.new(
         :rel_file, :line, :symbol, :kind,
         :class_rel_file, :class_line, :class_symbol,
         :branches, :decisions, :entrypoint_kind, :terminal_kind,
-        :outcome_arity, :escapes, :cco_role, :unresolved_calls,
+        :outcome_arity, :escapes, :cco_role, :unresolved_calls, :flow,
         keyword_init: true
       ) do
         def initialize(*)

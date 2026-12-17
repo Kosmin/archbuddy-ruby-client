@@ -207,12 +207,17 @@ RSpec.describe "Egress probe (W2-C e2e)" do
       # `usage` key — top-level, not inside `to:`, because it describes the
       # call SITE rather than the target. Same nil-default discipline: a site
       # the walker never classified stays nil and is tallied, never guessed.
+      #
+      # RE-BASELINED A THIRD TIME by the arm-aware flow (graph 1.9): the record
+      # carries its call `site` (the Prism node) so the adapter can place the
+      # target in the arm of the caller's flow that makes the call. nil here
+      # because the record is built by hand, with no parsed call behind it.
       acc = Archbuddy::Collect::Adapters::Ruby::Accumulator.new
       acc.add_external_edge("Caller#go", category: :gem, target: "X")
       expect(acc.calls).to eq(
         [{ from_fq: "Caller#go",
            to: { type: :external, category: :gem, target: "X", cco_role: nil, name: nil },
-           usage: nil }]
+           usage: nil, site: nil }]
       )
     end
 

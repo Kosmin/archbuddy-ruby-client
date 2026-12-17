@@ -90,6 +90,20 @@ module Archbuddy
       # `terminal_kind` node property (memoized once per process).
       # Probe: does the INSTALLED engine graph schema declare `unresolved_calls`?
       # Memoized once per process, same shape as the two probes below.
+      # graph 1.9: the per-node `flow` expression. Same declared-key probe as
+      # unresolved_calls below — an older engine schema rejects unknown node keys.
+      def self.graph_schema_accepts_flow?
+        return @graph_schema_accepts_flow unless @graph_schema_accepts_flow.nil?
+
+        @graph_schema_accepts_flow =
+          begin
+            schema = JSON.parse(File.read(ArchitectureAuditor::Contract::Validator.schema_path(:graph)))
+            schema.dig("definitions", "node", "properties").key?("flow")
+          rescue StandardError
+            false
+          end
+      end
+
       def self.graph_schema_accepts_unresolved_calls?
         return @graph_schema_accepts_unresolved_calls unless @graph_schema_accepts_unresolved_calls.nil?
 
@@ -234,6 +248,7 @@ module Archbuddy
         @class_ids    = {}   # class real key   => cls_ id
         @id_map_ids   = {}   # opaque id        => secret descriptor
         graph_nodes   = []
+        flows         = [] # [node_hash, wire flow with real keys], finished once every id exists
 
         @adapter_result.nodes.each do |raw|
           node_id  = mint_node_id(raw)
@@ -338,6 +353,7 @@ module Archbuddy
             node_hash[ArchitectureAuditor::Contract::NODE_ROLE_KEY] = raw.cco_role
           end
 
+          flows << [node_hash, raw.flow] if raw.flow && self.class.graph_schema_accepts_flow?
           graph_nodes << node_hash
 
           @id_map_ids[node_id] = {
@@ -363,6 +379,10 @@ module Archbuddy
             "escapes"         => raw.escapes
           }
         end
+
+        # A flow names callees by real key; the shareable graph names them by id.
+        # The same opaque ids the edges carry, so the flow adds no app semantics.
+        flows.each { |node_hash, flow| node_hash["flow"] = flow_with_ids(flow) }
 
         graph = {
           "schema_version" => ArchitectureAuditor::Contract::SCHEMA_VERSION,
@@ -412,6 +432,19 @@ module Archbuddy
           }
           cls_id
         end
+      end
+
+      # A slot whose callee has no id (never expected: every edge target is a
+      # node) falls back to 1 rather than naming a real symbol.
+      def flow_with_ids(x)
+        return x unless x.is_a?(Array) && x.first.is_a?(String)
+        return x if x.first == "k"
+
+        if x.first == "call"
+          id = @id_for_key[x[1]]
+          return id ? ["call", id] : ["k", 1, 0, 0]
+        end
+        [x.first, *x.drop(1).map { |a| flow_with_ids(a) }]
       end
 
       def build_edges

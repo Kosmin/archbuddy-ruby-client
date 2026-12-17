@@ -120,8 +120,11 @@ module Archbuddy
           # (the declared gap, tallied as :walker_miss). It rides at the TOP
           # LEVEL of the call record, NOT inside `to:` — it describes the call
           # SITE, not the target.
-          def add_method_edge(from_fq, to_fq, usage: nil)
-            @calls << { from_fq: from_fq, to: { type: :method, fq: to_fq }, usage: usage }
+          # `site` is the Prism call node itself — the same object PathCount left
+          # as a slot in the caller's flow, so the adapter can put this edge's
+          # target into the arm that makes the call.
+          def add_method_edge(from_fq, to_fq, usage: nil, site: nil)
+            @calls << { from_fq: from_fq, to: { type: :method, fq: to_fq }, usage: usage, site: site }
           end
 
           # db_ops collapse by Class.method (resolver db_op_symbol), so one node
@@ -138,9 +141,9 @@ module Archbuddy
           # the HOMOGENEOUS-BY-CONSTRUCTION note above is about the ORM VERB,
           # which usage explicitly is not — many sites collapsing onto one
           # db_op node can consume its result differently.
-          def add_db_op_edge(from_fq, symbol, class_fq, cco_role: nil, usage: nil)
+          def add_db_op_edge(from_fq, symbol, class_fq, cco_role: nil, usage: nil, site: nil)
             @db_ops[symbol] ||= { class_fq: class_fq, cco_role: cco_role }
-            @calls << { from_fq: from_fq, to: { type: :db_op, fq: symbol }, usage: usage }
+            @calls << { from_fq: from_fq, to: { type: :db_op, fq: symbol }, usage: usage, site: site }
           end
 
           # `category` (v0.10 W2-C, optional): the EgressProbe's egress
@@ -161,11 +164,11 @@ module Archbuddy
           # `usage` (v0.13-usage / C1): per-call-site, top-level — see
           # add_method_edge.
           def add_external_edge(from_fq, category: nil, target: nil, cco_role: nil, name: nil,
-                                usage: nil)
+                                usage: nil, site: nil)
             @calls << { from_fq: from_fq,
                         to: { type: :external, category: category, target: target,
                               cco_role: cco_role, name: name },
-                        usage: usage }
+                        usage: usage, site: site }
           end
 
           def flag_metaprogramming(from_fq, name, line)
@@ -540,13 +543,13 @@ module Archbuddy
               if resolution.provenance == Probes::DispatchProbe.probe_name
                 @acc.tally_cco_role_unattachable(:queue_dispatch_in_tree)
               end
-              @acc.add_method_edge(from_fq, resolution.target_fq, usage: usage)
+              @acc.add_method_edge(from_fq, resolution.target_fq, usage: usage, site: node)
             when :external
               if resolution.kind == "db_op"
                 # L3: a db_op is a plain COST-1 terminal — no sink spec derived.
                 # W3 (C6): the ORM verb's INERT role rides along.
                 @acc.add_db_op_edge(from_fq, resolution.target_fq, enclosing_class_fq,
-                                    cco_role: resolution.cco_role, usage: usage)
+                                    cco_role: resolution.cco_role, usage: usage, site: node)
               else
                 # v0.10 W2-C: carry the EgressProbe's category (nil for the
                 # generic R9 fallthrough) and tally it (nil → :generic, CR-3).
@@ -557,7 +560,7 @@ module Archbuddy
                                                 target: resolution.target_fq,
                                                 cco_role: resolution.cco_role,
                                                 name: node.name.to_s,
-                                                usage: usage)
+                                                usage: usage, site: node)
                 @acc.tally_egress(resolution.egress_category)
               end
             end

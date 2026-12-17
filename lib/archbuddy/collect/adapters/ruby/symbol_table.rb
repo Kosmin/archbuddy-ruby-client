@@ -42,8 +42,8 @@ module Archbuddy
           # A defined method. `singleton` distinguishes `Foo.x` (true) from
           # `Foo#x` (false). `owner_fq` is the enclosing class/module fq name.
           # `branches`/`decisions` are the opaque per-method path-cost integers
-          # computed by the BranchCounter (P3+P9): branches = Π(arm-count) total
-          # execution paths (default 1), decisions = raw decision-point count
+          # computed by the BranchCounter (P3+P9): branches = use cases through
+          # the body, per PathCount (default 1), decisions = raw decision-point count
           # (default 0).
           # `endpoint` (default false) marks a synthetic Grape endpoint handler
           # block minted by the DefinitionPass — it has no DefNode of its own but
@@ -61,10 +61,12 @@ module Archbuddy
           # path-selection escapes the definition boundary (yield / used-&blk
           # / block_given? / callable-param.call / dynamic meta-send) —
           # computed by the EscapeScanner; never fabricated true.
+          # `flow` is the PathCount expression of the body, its call slots still
+          # holding their Prism call nodes; nil for methods with no parsed body.
           MethodEntry = Struct.new(
             :fq_symbol, :owner_fq, :name, :singleton, :rel_file, :line,
             :branches, :decisions, :endpoint, :entrypoint_category,
-            :outcome_classes, :escapes,
+            :outcome_classes, :escapes, :flow,
             keyword_init: true
           ) do
             def initialize(*)

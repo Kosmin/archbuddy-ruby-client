@@ -152,6 +152,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: controllers
+  flow:
+  - call
+  - n_09953fe269a9
   id: n_e938613055cd
   kind: endpoint
   loc:
@@ -163,6 +166,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: controllers
+  flow:
+  - call
+  - n_121ec42f1a44
   id: n_f713410ddeb3
   kind: endpoint
   loc:
@@ -174,6 +180,12 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: controllers
+  flow:
+  - seq
+  - - call
+    - n_6c6e9032da2d
+  - - call
+    - ext_b423afceb9cc
   id: n_56774c5c24df
   kind: endpoint
   loc:
@@ -186,6 +198,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: controllers
+  flow:
+  - call
+  - n_95520b4897f3
   id: n_a6c38e33fac4
   kind: endpoint
   loc:
@@ -197,6 +212,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: controllers
+  flow:
+  - call
+  - n_b6d11079dca5
   id: n_f569c7480cfe
   kind: endpoint
   loc:
@@ -208,6 +226,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: controllers
+  flow:
+  - call
+  - n_10e95f794356
   id: n_384d58f7a1db
   kind: endpoint
   loc:
@@ -219,6 +240,9 @@ nodes:
   count:
   decisions: 0
   entrypoint_kind: controllers
+  flow:
+  - call
+  - n_7381c0004fbb
   id: n_a971307170cb
   kind: endpoint
   loc:
@@ -229,6 +253,9 @@ nodes:
   class_id: cls_8ceb00190035
   count:
   decisions: 0
+  flow:
+  - call
+  - n_0e602c7b3507
   id: n_c08a5f722f9c
   kind: function
   loc:
@@ -239,6 +266,12 @@ nodes:
   class_id: cls_cd6c878421f9
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - n_fd412e8fa2d3
+  - - call
+    - n_342c3e2234ce
   id: n_7381c0004fbb
   kind: function
   loc:
@@ -249,6 +282,14 @@ nodes:
   class_id: cls_b2d6abee639e
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - n_6c6e9032da2d
+  - - call
+    - n_7974bcc8bfe4
+  - - call
+    - n_06d035d5386f
   id: n_e8c2a8230d89
   kind: function
   loc:
@@ -259,6 +300,14 @@ nodes:
   class_id: cls_b2d6abee639e
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - n_ec1933459b81
+  - - call
+    - n_4435499a2563
+  - - call
+    - n_3be31f21eb30
   id: n_98000830acb1
   kind: function
   loc:
@@ -269,6 +318,11 @@ nodes:
   class_id: cls_4ee2def00062
   count:
   decisions: 0
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_2558b413c8c9
   kind: function
   loc:
@@ -279,6 +333,12 @@ nodes:
   class_id: cls_4ee2def00062
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - n_e8c2a8230d89
+  - - call
+    - n_e8c2a8230d89
   id: n_d9f7752fef95
   kind: function
   loc:
@@ -290,6 +350,11 @@ nodes:
   count:
   decisions: 0
   escapes: true
+  flow:
+  - k
+  - 1
+  - 0
+  - 0
   id: n_f1073464a268
   kind: function
   loc:
@@ -300,6 +365,9 @@ nodes:
   class_id: cls_4ee2def00062
   count:
   decisions: 0
+  flow:
+  - call
+  - ext_08483e9321af
   id: n_3c52427729a3
   kind: function
   loc:
@@ -467,4 +535,4 @@ nodes:
   self_time_ms:
   terminal_kind: unknown
   total_time_ms:
-schema_version: '1.8'
+schema_version: '1.9'

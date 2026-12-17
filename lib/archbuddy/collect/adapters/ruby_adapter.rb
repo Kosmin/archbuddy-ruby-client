@@ -257,8 +257,9 @@ module Archbuddy
           egress_roles  = Ruby::EgressRoleAggregate.new(acc.calls)
           external_keys = add_external_sinks(nodes, acc, egress_roles)
 
-          edges, unresolved, unresolved_names, usage_counts =
+          edges, unresolved, unresolved_names, usage_counts, slot_targets =
             build_edges(acc, key_for_fq, external_keys, nodes)
+          stamp_flows!(table, nodes, key_for_fq, slot_targets)
           edges.concat(generated_edges(minted, key_for_fq))
           edges.concat(organizer_edges(organizers, key_for_fq))
           stamp_unresolved!(nodes, unresolved)
@@ -703,6 +704,9 @@ module Archbuddy
           # mattered" because they have already discarded what was called.
           unresolved_names = []
           unknown_keys = {}
+          # call site (Prism node, by identity) => [from_key, to_key]: where each
+          # call slot in a caller's flow leads.
+          slot_targets = {}.compare_by_identity
 
           acc.calls.each do |call|
             from_key = key_for_fq[call[:from_fq]]
@@ -741,6 +745,7 @@ module Archbuddy
             end
 
             counts[[from_key, to_key]] += 1
+            slot_targets[call[:site]] = [from_key, to_key] if call[:site]
             if call[:usage]
               (usages[[from_key, to_key]] ||= Hash.new(0))[call[:usage]] += 1
               usage_counts[call[:usage]] += 1
@@ -758,7 +763,30 @@ module Archbuddy
             Raw::RawEdge.new(from_key: from_key, to_key: to_key, calls: calls,
                              usage: usages.fetch([from_key, to_key], nil))
           end
-          [edges, unresolved, unresolved_names, usage_counts]
+          [edges, unresolved, unresolved_names, usage_counts, slot_targets]
+        end
+
+        # Put each call's target into the caller's flow, in the arm that makes the
+        # call. A slot whose call resolved to nothing, or whose edge belongs to a
+        # different node (a call inside a block that is its own node), becomes 1:
+        # it adds no callee to this node. Every method with a parsed body gets a
+        # flow, even one with no calls left, so the engine can tell "no calls
+        # here" from "no flow known" (a sink, a generated method, an old graph).
+        def stamp_flows!(table, nodes, key_for_fq, slot_targets)
+          by_key = nodes.to_h { |n| [n.real_key, n] }
+          table.methods.each_value do |m|
+            next if m.flow.nil?
+
+            key  = key_for_fq[m.fq_symbol]
+            node = key && by_key[key]
+            next if node.nil?
+
+            resolved = Ruby::PathCount.rebuild(m.flow) do |site|
+              from_key, to_key = slot_targets[site]
+              Ruby::PathCount::Sym.new(:call, [to_key]) if from_key == key
+            end
+            node.flow = Ruby::PathCount.to_wire(resolved)
+          end
         end
 
         # v0.10 W1-A1: consumes the fq list from the ONE categorized detection

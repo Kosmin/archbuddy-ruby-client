@@ -122,6 +122,12 @@ nodes:
   class_id: cls_906255fc968a
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - ext_c91e3de8820d
+  - - call
+    - ext_f47e99e7da54
   id: n_80a0edd5dd2e
   kind: function
   loc:
@@ -132,6 +138,22 @@ nodes:
   class_id: cls_d1ccb8a2741b
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - ext_f15d6dbed897
+  - - call
+    - ext_595364040ea0
+  - - call
+    - ext_89b789443609
+  - - call
+    - ext_b4c7d579ed85
+  - - call
+    - ext_6e7d822caee2
+  - - call
+    - ext_14daca451cee
+  - - call
+    - ext_35f2ec8cfd4e
   id: n_44ba00ccaa8e
   kind: function
   loc:
@@ -142,6 +164,12 @@ nodes:
   class_id: cls_d1ccb8a2741b
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - ext_dd670f52f8d6
+  - - call
+    - ext_3a97d7dcadf5
   id: n_b55f711e52a0
   kind: function
   loc:
@@ -152,6 +180,12 @@ nodes:
   class_id: cls_fd41d928fdd9
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - ext_48a81d423203
+  - - call
+    - ext_49512ef6b264
   id: n_5eadac733a44
   kind: function
   loc:
@@ -162,6 +196,14 @@ nodes:
   class_id: cls_85ff61844bdd
   count:
   decisions: 0
+  flow:
+  - seq
+  - - call
+    - ext_77ffc0c48ade
+  - - call
+    - ext_6835cf042cd4
+  - - call
+    - ext_d2b3af422828
   id: n_06a4d04650f5
   kind: function
   loc:
@@ -334,4 +376,4 @@ nodes:
   self_time_ms:
   terminal_kind: unknown
   total_time_ms:
-schema_version: '1.8'
+schema_version: '1.9'
