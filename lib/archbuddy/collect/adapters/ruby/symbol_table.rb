@@ -91,9 +91,13 @@ module Archbuddy
           # static chain for such a class is a single step long. Defaults to
           # `{}` — the exact pre-reflection behaviour — so a project that never
           # booted, and every spec that news a bare table, is unaffected.
-          def initialize(profile: nil, ancestry: nil)
+          # `associations` is the OPTIONAL reflection-supplied association table
+          # (Reflect::Associations): which class `order.customer` returns.
+          # nil when reflection did not run or predates manifest schema 6.
+          def initialize(profile: nil, ancestry: nil, associations: nil)
             @profile = profile || Profile.reference
             @ancestry = ancestry || {}
+            @associations = associations
             @classes = {}  # fq_name => ClassEntry
             @methods = {}  # fq_symbol => MethodEntry
             # Routed-action pairs seeded by RouteCatalogue (W4). Stored as a Set
@@ -315,6 +319,24 @@ module Archbuddy
               seen[cls] = true
               hit = "#{cls}.#{name}"
               return hit if method?(hit)
+
+              cls = hierarchy.parent(cls)
+            end
+            nil
+          end
+
+          # The association `name` declares on `fq_name` or a superclass, nearest
+          # first, or nil. Reflection records each model's associations, inherited
+          # ones included; the walk covers a class known only by its parent.
+          def association(fq_name, name)
+            return nil if @associations.nil?
+
+            seen = {}
+            cls = fq_name
+            while cls && !seen[cls]
+              seen[cls] = true
+              hit = @associations.fetch(cls, name)
+              return hit if hit
 
               cls = hierarchy.parent(cls)
             end

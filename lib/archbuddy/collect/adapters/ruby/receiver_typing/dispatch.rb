@@ -48,8 +48,9 @@ module Archbuddy
                       when :class_object       then on_class_object(type.fq, name)
                       when :declared_instance  then on_declared_instance(type.fq, name)
                       when :inherited_instance then on_inherited_instance(type, name)
+                      when :relation           then on_relation(type.fq, name)
                       end
-              return found if type.exact || type.self_bound
+              return found if type.exact || type.self_bound || type.lookup == :relation
               return with_overrides(found, type.fq, name) if found
 
               on_subclasses_only(type.fq, name)
@@ -158,6 +159,16 @@ module Archbuddy
               return edge(:typed_singleton, singleton_fq) if @table.method?(singleton_fq)
 
               reflect_crossing(fq, name, :reflect_typed)
+            end
+
+            # `order.line_items.where(...)` is a database operation;
+            # `order.line_items.overdue` runs the model's class method or scope.
+            def on_relation(fq, name)
+              db_op = db_op(fq, name, :db_op_relation)
+              return db_op if db_op
+
+              scope = @table.singleton_ancestor_fq(fq, name)
+              scope ? edge(:relation_class_method, scope) : nil
             end
 
             # The instance's own method or one it inherits; the tier names the

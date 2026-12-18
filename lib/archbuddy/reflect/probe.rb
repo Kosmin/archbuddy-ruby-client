@@ -19,7 +19,18 @@
 # a real `def customer=` and an `attr_accessor :customer` are indistinguishable
 # by name but differ by source line.
 module ArchbuddyReflectProbe
-  VERSION = "5"
+  VERSION = "6"
+
+  # FRAMEWORK SECTIONS. Facts only one framework can state (an ActiveRecord
+  # association's target class) live in their own probe files, which register
+  # a block here; each block gets the app's classes and returns one manifest
+  # key. This file stays framework-agnostic, and a section that raises is
+  # dropped rather than failing the manifest.
+  SECTIONS = {}
+
+  def self.add_section(key, &block)
+    SECTIONS[key] = block
+  end
 
   # CONSTANT PROVENANCE — which constants this application defines, and from
   # which file. This is what makes "is this receiver app code or an exit?"
@@ -121,7 +132,17 @@ module ArchbuddyReflectProbe
       # typed as Interactor::Context, and the consumer has to be able to ask.
       "dynamic_interfaces" => dynamic_interfaces(named),
       "methods"     => entries
-    }
+    }.merge(sections(classes))
+  end
+
+  def sections(classes)
+    SECTIONS.each_with_object({}) do |(key, block), out|
+      begin
+        out[key] = block.call(classes)
+      rescue StandardError
+        next
+      end
+    end
   end
 
   # THE SUPERCLASS LINK THAT SOURCE CANNOT SEE.
@@ -593,6 +614,11 @@ elsif $PROGRAM_NAME == __FILE__ || ENV["ARCHBUDDY_REFLECT_OUT"]
   target = ENV.fetch("ARCHBUDDY_REFLECT_ROOT", Dir.pwd)
   out    = ENV.fetch("ARCHBUDDY_REFLECT_OUT", File.join(target, ".archbuddy", "reflection.json"))
   require "fileutils"
+  begin
+    require_relative "association_probe"
+  rescue LoadError
+    nil
+  end
   FileUtils.mkdir_p(File.dirname(out))
   ArchbuddyReflectProbe.stop_watching!
   m = ArchbuddyReflectProbe.write(target, out)

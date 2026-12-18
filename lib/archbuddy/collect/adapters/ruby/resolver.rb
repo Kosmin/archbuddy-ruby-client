@@ -132,8 +132,11 @@ module Archbuddy
 
             # R2: db_op via CLASS CONTEXT. The verified gotcha: `where` inside
             # `def self.x` of an AR subclass has receiver = nil (implicit self),
-            # so we must consult the enclosing class, not the receiver shape.
-            if active_record_context?(ctx) && profile.orm_method?(name)
+            # so we must consult the enclosing class. Only for a receiver over
+            # the class's own records — self, or query verbs chained from it
+            # (`where(...).order(...).limit`): `line_items.where` inside Order
+            # queries LineItem, not Order, and is the typed tiers' to prove.
+            if own_records?(ctx.receiver) && active_record_context?(ctx) && profile.orm_method?(name)
               return Resolution.new(
                 tier: :db_op_class_context, action: :external, # synthesized sink-like node
                 target_fq: db_op_symbol(ctx, name), kind: "db_op",
@@ -239,6 +242,16 @@ module Archbuddy
           # consumer, and ReceiverShape is where that is decided.
           def self_receiver?(receiver)
             ReceiverShape.self?(receiver)
+          end
+
+          # Self, or a chain of relation verbs that starts at self.
+          def own_records?(receiver)
+            node = receiver
+            while node.is_a?(Prism::CallNode) && node.block.nil? &&
+                  profile.orm_relation_verb?(node.name.to_s)
+              node = node.receiver
+            end
+            self_receiver?(node)
           end
 
           def edge(tier, target_fq)

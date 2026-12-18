@@ -16,6 +16,10 @@ module Archbuddy
           #               :declared_instance  an instance whose type was declared in
           #                                   this method or class (`x = Invoice.new`)
           #               :inherited_instance an instance found by walking ancestors
+          #               :relation           a query over the class's records
+          #                                   (`order.line_items`): ORM verbs are
+          #                                   database operations, other names its
+          #                                   class methods and scopes
           #   via    => the strategy that proved it; names the resolution tier
           #             where the lookup has no fixed tier of its own
           #   exact  => true when the receiver is exactly this class (a

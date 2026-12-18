@@ -22,6 +22,9 @@ module Archbuddy
       end
 
       PROBE = File.expand_path("probe.rb", __dir__)
+      # Framework sections of the manifest (probe.rb's add_section); each
+      # registers itself and is inert in an app without that framework.
+      SECTION_PROBES = [File.expand_path("association_probe.rb", __dir__)].freeze
 
       # @param exec_prefix [String, nil] a command that wraps the boot, for
       #   projects whose toolchain is not on the ambient PATH — `devbox run --`,
@@ -122,6 +125,7 @@ module Archbuddy
         # Second phase: the probe is already loaded, so drive it directly rather
         # than re-requiring (require is idempotent and would not re-run the body).
         script << "ArchbuddyReflectProbe.stop_watching!\n"
+        SECTION_PROBES.each { |p| script << "require #{p.dump}\n" }
         script << "require 'fileutils'; FileUtils.mkdir_p(File.dirname(#{out.dump}))\n"
         script << "m = ArchbuddyReflectProbe.write(root, #{out.dump})\n"
         script << "warn \"archbuddy-reflect: #\{m['methods'].size} methods, #\{m['classes'].size} classes, " \

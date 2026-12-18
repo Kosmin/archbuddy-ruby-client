@@ -46,11 +46,11 @@ module Archbuddy
             end
 
             # The returned value is not the caller's `self`, whatever the callee
-            # called it. A class object keeps its class lookup; an instance is
-            # looked up through its ancestors, and may be a subclass unless the
-            # proof says it is exactly this class.
+            # called it. A class object or a relation keeps its lookup; an
+            # instance is looked up through its ancestors, and may be a subclass
+            # unless the proof says it is exactly this class.
             def as_returned(t)
-              lookup = t.lookup == :class_object ? :class_object : :inherited_instance
+              lookup = %i[class_object relation].include?(t.lookup) ? t.lookup : :inherited_instance
               ReceiverType.new(fq: t.fq, lookup: lookup, via: :chain_hop, exact: t.exact, self_bound: false)
             end
           end

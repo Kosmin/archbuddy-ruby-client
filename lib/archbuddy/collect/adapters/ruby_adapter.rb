@@ -99,10 +99,18 @@ module Archbuddy
           @reflection_ancestry || {}
         end
 
+        # Which class each model association returns, or nil when reflection
+        # did not run or predates manifest schema 6. Same pass, same reason.
+        def reflection_associations
+          load_reflection unless defined?(@reflection_associations)
+          @reflection_associations
+        end
+
         def load_reflection
           @reflection_table = nil
           @reflection_forwarding = nil
           @reflection_ancestry = {}
+          @reflection_associations = nil
 
           path = (config.respond_to?(:reflection_path) && config.reflection_path) ||
                  File.join(root, ".archbuddy", "reflection.json")
@@ -116,17 +124,21 @@ module Archbuddy
           @reflection_table = Archbuddy::Reflect::MethodTable.from_manifest(manifest, macro_calls: scan.macros)
           @reflection_forwarding = Archbuddy::Reflect::Forwarding.from(manifest, delegations: scan.delegations)
           @reflection_ancestry = Archbuddy::Reflect::Ancestry.from_manifest(manifest)
+          associations = Archbuddy::Reflect::Associations.from_manifest(manifest)
+          @reflection_associations = associations.empty? ? nil : associations
           s = @reflection_table.stats
           f = @reflection_forwarding.stats
           warn "note: reflection loaded — #{s[:methods]} methods, " \
                "#{s[:proven_crossings]} proven crossings, #{s[:relations]} relations, " \
-               "#{f[:total]} forwarding facts (#{f[:conflicts]} conflicts)"
+               "#{f[:total]} forwarding facts (#{f[:conflicts]} conflicts), " \
+               "#{@reflection_associations&.size || 0} associations"
         rescue StandardError => e
           warn "note: reflection manifest at #{path} could not be used (#{e.class}); " \
                "continuing with static collection only"
           @reflection_table = nil
           @reflection_forwarding = nil
           @reflection_ancestry = {}
+          @reflection_associations = nil
         end
 
         # Observed return types from `archbuddy trace`, or nil.
@@ -199,7 +211,8 @@ module Archbuddy
         def assemble(fragments)
           table = Ruby::SymbolTable.new(
             profile: Ruby::Profile.for(config.profile_id, boundary_override: config.boundary_override),
-            ancestry: reflection_ancestry
+            ancestry: reflection_ancestry,
+            associations: reflection_associations
           )
           run_definition_pass(fragments, table)
           # BEFORE everything downstream: an organizer's `#call` does not exist

@@ -70,6 +70,9 @@ module Archbuddy
         puts "  forwarding facts: #{f[:total]}  " \
              "(agreed=#{f[:agreed].to_i} bytecode-only=#{f[:bytecode].to_i} " \
              "static-only=#{f[:static].to_i} conflicts=#{f[:conflicts]})"
+        assoc = (result.manifest["associations"] || {}).values.flat_map(&:values)
+        puts "  associations:     #{assoc.size}  (#{assoc.count { |a| a['target'] }} with a target class, " \
+             "#{assoc.count { |a| a['polymorphic'] }} polymorphic)"
         print_dynamic_census(Archbuddy::Reflect::DynamicInterface.from_manifest(result.manifest))
         puts "run `archbuddy collect #{path}` to fold these into the graph"
       end

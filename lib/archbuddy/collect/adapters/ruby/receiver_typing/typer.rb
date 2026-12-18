@@ -15,7 +15,8 @@ module Archbuddy
           # The order matters only where two strategies can type the same
           # receiver shape, and then it is the order of evidence strength:
           # parsed source before an ORM vocabulary walk before declared local
-          # types before a chain of proven steps before a runtime observation.
+          # types before reflected associations and the ORM verbs on them before
+          # a chain of proven steps before a runtime observation.
           class Typer
             # @param table [SymbolTable]
             # @param dispatch [Dispatch] resolves a chain's steps
@@ -33,6 +34,8 @@ module Archbuddy
                 Strategies::ConstantReceiver.new,
                 Strategies::OrmChain.new(table),
                 Strategies::KnownVariable.new,
+                Strategies::Association.new(table, type_of: type_of),
+                Strategies::RelationVerb.new(table, type_of: type_of),
                 chain
               ]
               strategies << Strategies::ObservedAtRuntime.new(table, traced_types) if traced_types
