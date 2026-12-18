@@ -49,6 +49,8 @@ module Archbuddy
           "profile" => profile_stamp(project_root),
           "files" => hashes
         }
+        inputs = input_stamp(project_root)
+        doc["inputs"] = inputs if inputs
 
         target = path(project_root)
         FileUtils.mkdir_p(File.dirname(target))
@@ -76,6 +78,7 @@ module Archbuddy
         # producer, i.e. fail open in exactly the direction that reintroduces
         # the bug.
         return false unless doc["profile"] == profile_stamp(project_root)
+        return false unless doc["inputs"] == input_stamp(project_root)
 
         recorded = doc["files"]
         return false unless recorded.is_a?(Hash)
@@ -121,6 +124,27 @@ module Archbuddy
         stamp   = { "id" => profile.id, "digest" => profile.digest }
         override = Archbuddy::Collect::BoundaryOverride.stamp(project_root)
         override.nil? ? stamp : stamp.merge("boundary_override" => override)
+      end
+
+      # Files besides the sources that change what collect derives: the boot
+      # manifest (`archbuddy reflect`: method owners, ancestry, association
+      # targets) and the runtime receiver trace (`archbuddy trace`). Re-running
+      # either changes the graph while every source hash still matches.
+      RUNTIME_INPUTS = [
+        File.join(".archbuddy", "reflection.json"),
+        File.join(".archbuddy", "receiver_types.json")
+      ].freeze
+
+      # { rel_path => content digest } for the runtime inputs present, or nil
+      # when there are none — so a project that never runs reflect or trace
+      # writes the same manifest as before. A recorded input that is now gone,
+      # or one that appeared, reads STALE through the same comparison.
+      def input_stamp(project_root)
+        stamp = RUNTIME_INPUTS.each_with_object({}) do |rel, acc|
+          abs = File.join(project_root, rel)
+          acc[rel] = Digest::SHA256.file(abs).hexdigest if File.file?(abs)
+        end
+        stamp.empty? ? nil : stamp
       end
 
       # The same default-config enumeration the collect pipeline uses.

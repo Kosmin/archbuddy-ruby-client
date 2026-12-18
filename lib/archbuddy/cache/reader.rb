@@ -46,7 +46,11 @@ module Archbuddy
       # exits stop multiplying. A DefinitionPass change; same one-forced-re-parse cost.
       # 5 = a top-level `::Const` receiver resolves like `Const` (ReceiverShape),
       # so an older blob's `::Const.call` edge would still point at a gem.
-      COLLECTOR_VERSION = 5
+      # 6 = receivers typed across files: one body per subclass for `self`
+      # calls, chained receivers, reflected associations and assigned locals.
+      # The passes re-run over the whole tree on every collect, but a manifest
+      # stamped 5 would call an unchanged tree fresh and serve the old graph.
+      COLLECTOR_VERSION = 6
 
       CACHE_SUBDIR = ".cache"
 

@@ -36,7 +36,7 @@ module Archbuddy
           #                        "accessor" => "Const" }). nil/empty when no types
           #                        are tracked. Consumed ONLY by R4.5 (typed receiver).
           CallContext = Struct.new(
-            :name, :receiver, :enclosing_class, :table, :node, :type_scope, keyword_init: true
+            :name, :receiver, :enclosing_class, :table, :node, :type_scope, :locals, keyword_init: true
           )
 
           # A resolution outcome.
@@ -92,6 +92,13 @@ module Archbuddy
             @dispatch = ReceiverTyping::Dispatch.new(table, reflection: reflection)
             @typer    = ReceiverTyping::Typer.default(table: table, dispatch: @dispatch,
                                                      traced_types: traced_types)
+          end
+
+          # The proven type of the value `ctx.receiver` names, or nil.
+          # @param ctx [CallContext]
+          # @return [ReceiverTyping::ReceiverType, nil]
+          def type_of_value(ctx)
+            @typer.first_type(ctx)
           end
 
           # @param ctx [CallContext]

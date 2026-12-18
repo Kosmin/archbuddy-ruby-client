@@ -183,6 +183,42 @@ RSpec.describe Archbuddy::Cache::CollectManifest do
     end
   end
 
+  # Re-running `archbuddy reflect` or `archbuddy trace` changes what collect
+  # derives (association targets, observed receiver types) while every source
+  # hash still matches; the manifest has to see those files too.
+  describe "the runtime inputs stamp" do
+    def write_input(dir, rel, body)
+      FileUtils.mkdir_p(File.dirname(File.join(dir, rel)))
+      File.write(File.join(dir, rel), body)
+    end
+
+    it "has no key when neither file exists" do
+      with_fixture_app do |dir|
+        run_collect(dir)
+        expect(described_class.read(dir)).not_to have_key("inputs")
+      end
+    end
+
+    it "reads STALE when the boot manifest changes" do
+      with_fixture_app do |dir|
+        write_input(dir, ".archbuddy/reflection.json", '{"methods":[]}')
+        run_collect(dir)
+        expect(described_class.fresh?(project_root: dir)).to be(true)
+
+        write_input(dir, ".archbuddy/reflection.json", '{"methods":[],"associations":{}}')
+        expect(described_class.fresh?(project_root: dir)).to be(false)
+      end
+    end
+
+    it "reads STALE when a trace appears after the collect" do
+      with_fixture_app do |dir|
+        run_collect(dir)
+        write_input(dir, ".archbuddy/receiver_types.json", "{}")
+        expect(described_class.fresh?(project_root: dir)).to be(false)
+      end
+    end
+  end
+
   it "leaves the COMMITTED cache bytes unchanged by the manifest write" do
     with_fixture_app do |dir|
       run_collect(dir)

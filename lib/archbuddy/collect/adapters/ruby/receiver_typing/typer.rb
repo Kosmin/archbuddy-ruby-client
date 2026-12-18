@@ -34,6 +34,7 @@ module Archbuddy
                 Strategies::ConstantReceiver.new,
                 Strategies::OrmChain.new(table),
                 Strategies::KnownVariable.new,
+                Strategies::AssignedLocal.new,
                 Strategies::Association.new(table, type_of: type_of),
                 Strategies::RelationVerb.new(table, type_of: type_of),
                 chain

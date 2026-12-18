@@ -308,6 +308,9 @@ module Archbuddy
             # exactly the fabrication the :walker_miss tally exists to avoid.
             @usage_by_node    = {}
             @local_types      = {}
+            # What each local was assigned, typed by the whole typer (any value
+            # a rule can prove, not only `Const.new`) — ReceiverTyping::LocalScope.
+            @locals           = ReceiverTyping::LocalScope.new
             @ivar_types       = Hash.new { |h, k| h[k] = {} }
             @accessor_returns = Hash.new { |h, k| h[k] = {} }
             super()
@@ -349,7 +352,7 @@ module Archbuddy
             @method_stack.push(fq_symbol)
             # Locals never leak across methods (L1): reset on def entry. The
             # class-scoped ivar/accessor maps (built by the pre-scan) persist.
-            @local_types = {}
+            reset_locals!
             # v0.13-usage (C3): the usage class is PRE-COMPUTED per scope, not
             # tracked on a stack while we walk. Prism's visitor hands
             # visit_call_node no parent context, so a stack would mean
@@ -390,7 +393,7 @@ module Archbuddy
 
               @method_stack.push(GrapeDsl.endpoint_fq(class_fq, verb, ordinal))
               # A Grape verb-block is a fresh method scope (L1): reset locals.
-              @local_types = {}
+              reset_locals!
               # v0.13-usage (C3): second of the THREE scope sites. Seeded
               # :effect — the framework calls the verb for its declaration side
               # effect and discards the value; the handler block's own tail is
@@ -434,7 +437,7 @@ module Archbuddy
 
               @method_stack.push(RootDsl::RakeDsl.rake_fq(@rake_stack, name, ordinal))
               # A task block is a fresh method scope (L1): reset locals.
-              @local_types = {}
+              reset_locals!
               # v0.13-usage (C3): third of the THREE scope sites — the mirror
               # of the Grape branch above, same seed and same reason. Omitting
               # it would leave every call site inside a rake task body
@@ -458,7 +461,8 @@ module Archbuddy
                 enclosing_class: current_namespace.empty? ? nil : current_namespace,
                 table:           @table,
                 node:            node,
-                type_scope:      current_type_scope
+                type_scope:      current_type_scope,
+                locals:          @locals
               )
               resolution = @resolver.resolve(ctx)
               # configurator W4 (C13): UNCONDITIONAL delegation, no branch. The
@@ -486,8 +490,39 @@ module Archbuddy
           # run during the resolving walk to keep @local_types current within a
           # def; the class-scoped ivar map is built by the pre-scan.
           def visit_local_variable_write_node(node)
-            record_local_type(node.name.to_s, const_new_fq(node.value))
+            assign_local(node.name.to_s, node.value)
             super
+          end
+
+          # Writes no rule reads the value of: the variable becomes unknown.
+          def visit_local_variable_or_write_node(node)
+            forget_local(node.name.to_s)
+            super
+          end
+
+          def visit_local_variable_and_write_node(node)
+            forget_local(node.name.to_s)
+            super
+          end
+
+          def visit_local_variable_operator_write_node(node)
+            forget_local(node.name.to_s)
+            super
+          end
+
+          # `a, b = ...`, `rescue => e`, `for x in ...`
+          def visit_local_variable_target_node(node)
+            forget_local(node.name.to_s)
+            super
+          end
+
+          # A block's parameters and its own locals are new variables.
+          def visit_block_node(node)
+            in_block_scope(node) { super }
+          end
+
+          def visit_lambda_node(node)
+            in_block_scope(node) { super }
           end
 
           def visit_instance_variable_write_node(node)
@@ -582,6 +617,55 @@ module Archbuddy
             return nil unless ReceiverShape.constructor_chain?(value_node)
 
             ReceiverShape.constructor_constant_fq(value_node)
+          end
+
+          # A fresh method scope (def, Grape verb block, rake task): no locals.
+          def reset_locals!
+            @local_types = {}
+            @locals.reset!
+          end
+
+          # `name = value`. The value is typed BEFORE the write, so
+          # `x = x.next` reads the old x. LocalScope decides whether the
+          # variable keeps a type; the older `Const.new` scope follows it, so a
+          # variable assigned both ways is unknown in both.
+          def assign_local(name, value)
+            fq = const_new_fq(value)
+            type = if fq
+                     ReceiverTyping::ReceiverType.new(fq: fq, lookup: :declared_instance, via: :typed, exact: true)
+                   else
+                     @resolver.type_of_value(value_context(value))
+                   end
+            @locals.assign(name, type)
+            record_local_type(name, fq && @locals.known?(name) ? fq : nil)
+          end
+
+          def forget_local(name)
+            @locals.forget(name)
+            @local_types.delete(name)
+          end
+
+          def value_context(value)
+            RubyResolver::CallContext.new(
+              name: nil, receiver: value, node: value, table: @table,
+              enclosing_class: current_namespace.empty? ? nil : current_namespace,
+              type_scope: current_type_scope, locals: @locals
+            )
+          end
+
+          # Inside the block its own variables hide the method's; after it,
+          # the method's are back as they were and the block's are gone.
+          def in_block_scope(node)
+            names = node.locals.map(&:to_s)
+            return yield if names.empty?
+
+            saved = names.each_with_object({}) { |n, acc| acc[n] = @local_types.delete(n) if @local_types.key?(n) }
+            begin
+              @locals.shadow(names) { yield }
+            ensure
+              names.each { |n| @local_types.delete(n) }
+              @local_types.merge!(saved)
+            end
           end
 
           # Record a local var's tracked type. Conditional-reassignment guard:
