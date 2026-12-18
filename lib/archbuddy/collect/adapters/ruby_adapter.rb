@@ -21,6 +21,7 @@ require_relative "ruby/egress_role_aggregate"
 require_relative "ruby/generated_nodes"
 require_relative "ruby/unresolved_census"
 require_relative "ruby/organizer_nodes"
+require_relative "ruby/subclass_variants"
 
 module Archbuddy
   module Collect
@@ -259,7 +260,11 @@ module Archbuddy
 
           edges, unresolved, unresolved_names, usage_counts, slot_targets =
             build_edges(acc, key_for_fq, external_keys, nodes)
-          stamp_flows!(table, nodes, key_for_fq, slot_targets)
+          # BEFORE the flows: a method whose `self` calls depend on the subclass
+          # gets one node per subclass body, and its flow becomes their choice.
+          variants = subclass_variants(table, acc, nodes, edges, key_for_fq, slot_targets)
+          edges = variants.edges
+          stamp_flows!(table, nodes, key_for_fq, slot_targets, variants)
           edges.concat(generated_edges(minted, key_for_fq))
           edges.concat(organizer_edges(organizers, key_for_fq))
           stamp_unresolved!(nodes, unresolved)
@@ -704,8 +709,10 @@ module Archbuddy
           # mattered" because they have already discarded what was called.
           unresolved_names = []
           unknown_keys = {}
-          # call site (Prism node, by identity) => [from_key, to_key]: where each
-          # call slot in a caller's flow leads.
+          # call site (Prism node, by identity) => [from_key, [to_key, ...]]:
+          # where each call slot in a caller's flow leads. More than one target
+          # when the receiver's subclasses may override the method — only one of
+          # them runs per call, so the slot becomes a choice between them.
           slot_targets = {}.compare_by_identity
 
           acc.calls.each do |call|
@@ -745,7 +752,10 @@ module Archbuddy
             end
 
             counts[[from_key, to_key]] += 1
-            slot_targets[call[:site]] = [from_key, to_key] if call[:site]
+            if call[:site]
+              targets = (slot_targets[call[:site]] ||= [from_key, []])[1]
+              targets << to_key unless targets.include?(to_key)
+            end
             if call[:usage]
               (usages[[from_key, to_key]] ||= Hash.new(0))[call[:usage]] += 1
               usage_counts[call[:usage]] += 1
@@ -772,7 +782,7 @@ module Archbuddy
         # it adds no callee to this node. Every method with a parsed body gets a
         # flow, even one with no calls left, so the engine can tell "no calls
         # here" from "no flow known" (a sink, a generated method, an old graph).
-        def stamp_flows!(table, nodes, key_for_fq, slot_targets)
+        def stamp_flows!(table, nodes, key_for_fq, slot_targets, variants)
           by_key = nodes.to_h { |n| [n.real_key, n] }
           table.methods.each_value do |m|
             next if m.flow.nil?
@@ -781,12 +791,46 @@ module Archbuddy
             node = key && by_key[key]
             next if node.nil?
 
-            resolved = Ruby::PathCount.rebuild(m.flow) do |site|
-              from_key, to_key = slot_targets[site]
-              Ruby::PathCount::Sym.new(:call, [to_key]) if from_key == key
-            end
-            node.flow = Ruby::PathCount.to_wire(resolved)
+            node.flow =
+              if (bodies = variants.choices[key])
+                Ruby::PathCount.to_wire(slot_for(bodies))
+              else
+                flow_of(m, key, variants.site_targets[key], slot_targets)
+              end
           end
+          # A body node runs its method's flow, with its own `self` targets.
+          variants.flow_source.each do |key, m|
+            by_key[key].flow = flow_of(m, key_for_fq[m.fq_symbol], variants.site_targets[key], slot_targets)
+          end
+        end
+
+        # `slots_key` is the node the method's call slots were resolved for;
+        # `targets` replaces their targets where a `self` call binds elsewhere.
+        def flow_of(method, slots_key, targets, slot_targets)
+          resolved = Ruby::PathCount.rebuild(method.flow) do |site|
+            from_key, to_keys = slot_targets[site]
+            slot_for((targets && targets[site]) || to_keys) if from_key == slots_key
+          end
+          Ruby::PathCount.to_wire(resolved)
+        end
+
+        # Hands the bound `self` calls to SubclassVariants, with each call
+        # site's usage class so moved edges keep their histograms.
+        def subclass_variants(table, acc, nodes, edges, key_for_fq, slot_targets)
+          site_usage = {}.compare_by_identity
+          acc.calls.each { |c| site_usage[c[:site]] = c[:usage] if c[:site] }
+          Ruby::SubclassVariants.build(
+            table: table, self_sites: acc.self_sites, slot_targets: slot_targets,
+            key_for_fq: key_for_fq, nodes: nodes, edges: edges, site_usage: site_usage
+          )
+        end
+
+        # One target is a plain call. Several (a method and the subclass
+        # overrides that may run instead) are a CHOICE: exactly one runs per
+        # call, so their costs add, the same rule as branch arms.
+        def slot_for(to_keys)
+          calls = to_keys.map { |k| Ruby::PathCount::Sym.new(:call, [k]) }
+          calls.one? ? calls.first : Ruby::PathCount::Sym.new(:alt, calls)
         end
 
         # v0.10 W1-A1: consumes the fq list from the ONE categorized detection

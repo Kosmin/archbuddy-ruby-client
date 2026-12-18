@@ -12,7 +12,26 @@ module Archbuddy
           # subclass instance (ReceiverType#exact). NEVER fabricates: an edge is
           # emitted only for a method node the symbol table holds, or a crossing
           # reflection proves; otherwise nil and the resolver moves on.
+          #
+          # CLASS HIERARCHY. When the receiver may be a subclass instance, the
+          # method that runs may be a subclass's override: `price` on a record a
+          # query returned. Every override the symbol table holds is a possible
+          # target, and exactly one runs per call — so the caller pays for each,
+          # as for branch arms. When the class itself has no such method but its
+          # subclasses do, those subclasses are the targets.
+          #
+          # NOT for calls on `self`. Every `self` call in one method runs on the
+          # SAME object, so choosing a subclass per call would count mixes that
+          # cannot happen (one subclass's `title` with another's `body`). Those
+          # calls keep the class's own method here; SubclassVariants then binds
+          # the whole method body to one subclass at a time.
           class Dispatch
+            # A call reaching more subclass methods than this stays on the
+            # statically found method alone (or unresolved). Far above any
+            # template-method family measured; it exists so one generic name on
+            # a root class cannot fan a call out across the whole application.
+            MAX_TARGETS = 30
+
             def initialize(table, reflection: nil)
               @table = table
               # OPTIONAL boot-reflection method table. nil when reflection did
@@ -24,15 +43,54 @@ module Archbuddy
             # @param name [String]
             # @return [RubyResolver::Resolution, nil]
             def resolve(type, name)
-              case type.lookup
-              when :enclosing_class    then on_enclosing_class(type.fq, name)
-              when :class_object       then on_class_object(type.fq, name)
-              when :declared_instance  then on_declared_instance(type.fq, name)
-              when :inherited_instance then on_inherited_instance(type, name)
-              end
+              found = case type.lookup
+                      when :enclosing_class    then on_enclosing_class(type.fq, name)
+                      when :class_object       then on_class_object(type.fq, name)
+                      when :declared_instance  then on_declared_instance(type.fq, name)
+                      when :inherited_instance then on_inherited_instance(type, name)
+                      end
+              return found if type.exact || type.lookup == :enclosing_class
+              return with_overrides(found, type.fq, name) if found
+
+              on_subclasses_only(type.fq, name)
             end
 
             private
+
+            # The method found, plus every subclass override of it.
+            def with_overrides(found, fq, name)
+              return found unless found.action == :edge
+
+              extra = overrides(fq, name, form_of(found.target_fq)) - [found.target_fq]
+              return found if extra.empty? || extra.size + 1 > MAX_TARGETS
+
+              found.overrides = extra
+              found
+            end
+
+            # Nothing on the class or its ancestors, but subclasses define it:
+            # `plan.billing.prorate` where only one kind of billing can
+            # prorate.
+            def on_subclasses_only(fq, name)
+              targets = overrides(fq, name, "#")
+              return nil if targets.empty? || targets.size > MAX_TARGETS
+
+              found = edge(:subclass_dispatch, targets.first)
+              found.overrides = targets.drop(1) if targets.size > 1
+              found
+            end
+
+            def overrides(fq, name, form)
+              @table.descendants(fq).filter_map do |sub|
+                method_fq = "#{sub}#{form}#{name}"
+                method_fq if @table.method?(method_fq)
+              end
+            end
+
+            # "#" for an instance method, "." for a class method.
+            def form_of(method_fq)
+              method_fq.include?("#") ? "#" : "."
+            end
 
             # `tax` inside `Invoice#total` -> Invoice#tax.
             #

@@ -2,6 +2,7 @@
 
 require "set"
 require_relative "profile"
+require_relative "class_hierarchy"
 require_relative "grape_dsl"
 
 module Archbuddy
@@ -104,7 +105,7 @@ module Archbuddy
             @entrypoint_categories = {}
           end
 
-          attr_reader :classes, :methods, :profile
+          attr_reader :classes, :methods, :profile, :ancestry
 
           def add_class(entry)
             # First definition wins for metadata (reopened classes keep the
@@ -300,6 +301,20 @@ module Archbuddy
               current = @classes[current.superclass]
             end
             nil
+          end
+
+          # The DOWNWARD walk, the counterpart of ancestor_method_fq: every
+          # class inheriting from `fq_name`, at any depth. Built once per table,
+          # on first use — the table is complete by then (definitions are all
+          # registered before any call is resolved).
+          def descendants(fq_name)
+            hierarchy.descendants(fq_name)
+          end
+
+          # Superclass links with full names, both directions. Built once, on
+          # first use.
+          def hierarchy
+            @hierarchy ||= ClassHierarchy.new(self)
           end
 
           # Instance before singleton, mirroring the enclosing-class rule.

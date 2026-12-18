@@ -62,9 +62,13 @@ module Archbuddy
           #                 verb table). nil = the profile declares no role for
           #                 this verb — never defaulted, never guessed. Nothing
           #                 in either repo reads it to decide anything.
+          #   overrides  => for an :edge, the SUBCLASS methods that may run instead
+          #                 of target_fq when the receiver may be a subclass
+          #                 instance (ReceiverTyping::Dispatch). nil = target_fq
+          #                 is the only method this call can run.
           Resolution = Struct.new(
             :tier, :action, :target_fq, :kind, :provenance, :egress_category, :cco_role,
-            keyword_init: true
+            :overrides, keyword_init: true
           )
 
           # The tier name the R9 fallthrough stamps. Named as a CONSTANT so the

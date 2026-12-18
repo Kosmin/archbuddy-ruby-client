@@ -31,7 +31,7 @@ module Archbuddy
           attr_reader :calls, :db_ops, :meta_sites, :probe_edges,
                       :total_call_sites, :meta_resolved, :egress_counts,
                       :cco_role_unattachable, :receiver_shapes,
-                      :usage_unmapped
+                      :usage_unmapped, :self_sites
 
           def initialize
             @calls       = []          # [{from_fq:, to:{type:, ...}}]
@@ -81,6 +81,14 @@ module Archbuddy
             # what "unresolved" means. Diagnostics-only, like every counter
             # above it.
             @receiver_shapes = ReceiverShapeTally.new
+            # Every call on `self`, resolved or not: { caller fq => [[site, name]] }.
+            # Which method such a call runs depends on the subclass `self` is,
+            # so the adapter binds these per subclass (SubclassVariants).
+            @self_sites = Hash.new { |h, k| h[k] = [] }
+          end
+
+          def add_self_site(from_fq, site, name)
+            @self_sites[from_fq] << [site, name]
           end
 
           # configurator W3 (C8): one tally per call site whose role has nowhere
@@ -479,6 +487,9 @@ module Archbuddy
               # "is this unresolved" predicate and the shape classification both
               # belong to the tally; this pass only supplies the pair.
               @acc.receiver_shapes.observe(ctx, resolution)
+              if ctx.enclosing_class && ReceiverShape.self?(node.receiver)
+                @acc.add_self_site(from_fq, node, node.name.to_s)
+              end
               # v0.13-usage (C3): O(1) read of the pre-scan's result. A plain
               # [] on a plain Hash — a miss is nil and is TALLIED in #record,
               # never defaulted to a class.
@@ -544,6 +555,11 @@ module Archbuddy
                 @acc.tally_cco_role_unattachable(:queue_dispatch_in_tree)
               end
               @acc.add_method_edge(from_fq, resolution.target_fq, usage: usage, site: node)
+              # A subclass override may run instead: one edge per method, all
+              # on the same call site, so the caller's flow sees a choice.
+              Array(resolution.overrides).each do |override_fq|
+                @acc.add_method_edge(from_fq, override_fq, usage: usage, site: node)
+              end
             when :external
               if resolution.kind == "db_op"
                 # L3: a db_op is a plain COST-1 terminal — no sink spec derived.
