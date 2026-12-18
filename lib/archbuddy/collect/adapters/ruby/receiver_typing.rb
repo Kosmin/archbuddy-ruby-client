@@ -1,0 +1,17 @@
+# frozen_string_literal: true
+
+# Receiver typing: which class a call's receiver is, and which method that
+# makes the call run. Used by RubyResolver's typed-receiver tier.
+#
+#   receiver_type.rb   the value a strategy proves
+#   strategies/        one file per way of proving a type
+#   typer.rb           the ordered registry — the only place strategies meet
+#   dispatch.rb        proven type + name -> the method that runs
+require_relative "receiver_typing/receiver_type"
+require_relative "receiver_typing/strategies/enclosing_class"
+require_relative "receiver_typing/strategies/constant_receiver"
+require_relative "receiver_typing/strategies/orm_chain"
+require_relative "receiver_typing/strategies/known_variable"
+require_relative "receiver_typing/strategies/observed_at_runtime"
+require_relative "receiver_typing/typer"
+require_relative "receiver_typing/dispatch"
