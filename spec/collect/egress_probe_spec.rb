@@ -173,13 +173,16 @@ RSpec.describe "Egress probe (W2-C e2e)" do
       expect(resolution.target_fq).to eq("Faraday")
     end
 
-    it "normalizes the cbase prefix at MINT time while classify sees the raw slice (::Faraday)" do
-      # `::Faraday` is NOT in EGRESS_HTTP_CONSTANTS (exact-string match), so
-      # the raw slice classifies :gem — pinning that classification is NOT
-      # normalized (the byte-identical egress_counts promise) — while the
-      # SINK identity drops the `::`.
+    it "classifies a top-level `::Faraday` exactly like `Faraday`" do
+      # RE-BASELINED by the top-level-constant fix: this used to pin `:gem`,
+      # because the raw `::Faraday` slice missed EGRESS_HTTP_CONSTANTS and the
+      # egress_counts tally was kept byte-identical. That was the same defect
+      # that hid in-app `::Const.call` edges — the leading `::` only starts the
+      # lookup at the top level, it does not name another constant. The shared
+      # ReceiverShape.constant_fq now drops it, so classification and the sink
+      # identity agree.
       resolution = probe_resolution('::Faraday.get("/x")')
-      expect(resolution.egress_category).to eq(:gem)
+      expect(resolution.egress_category).to eq(:http)
       expect(resolution.target_fq).to eq("Faraday")
     end
 

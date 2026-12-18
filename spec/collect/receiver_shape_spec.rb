@@ -67,6 +67,12 @@ RSpec.describe Archbuddy::Collect::Adapters::Ruby::ReceiverShape do
       expect(described_class.constant_fq(parse_receiver("Const.new.foo"))).to be_nil
     end
 
+    it "constant_fq names a top-level `::Const` the same class as `Const`" do
+      expect(described_class.constant_fq(parse_receiver("::Const::Path.foo"))).to eq("Const::Path")
+      expect(described_class.constant_fq(parse_receiver("::Const.foo"))).to eq("Const")
+      expect(described_class.constructor_constant_fq(parse_receiver("::Const.new.foo"))).to eq("Const")
+    end
+
     it "constructor_chain? is `.new` with a receiver, and nothing else" do
       expect(described_class.constructor_chain?(parse_receiver("Const.new.foo"))).to be(true)
       expect(described_class.constructor_chain?(parse_receiver("Const.build.foo"))).to be(false)

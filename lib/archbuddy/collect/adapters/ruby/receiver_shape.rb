@@ -69,10 +69,16 @@ module Archbuddy
 
           # The fully-qualified constant a LITERAL constant receiver names, or
           # nil. Never touches a scope, never walks a chain.
+          #
+          # `::Billing::Check` and `Billing::Check` name the same class: the
+          # leading `::` only starts the lookup at the top level. Kept in the
+          # source text, it matched no known class, so the call was read as an
+          # outside gem and the caller's cost lost the callee's whole subtree.
+          # Whitespace is dropped for the same reason (`Billing::\n  Check`).
           def constant_fq(receiver)
             case receiver
             when Prism::ConstantReadNode, Prism::ConstantPathNode
-              receiver.slice
+              receiver.slice.gsub(/\s+/, "").delete_prefix("::")
             end
           end
 

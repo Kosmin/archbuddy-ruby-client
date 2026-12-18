@@ -44,7 +44,9 @@ module Archbuddy
       # histogram exists to supply and presenting as an inflated unknown rate.
       # 4 = branches counts use cases (PathCount): arms add, sequences multiply,
       # exits stop multiplying. A DefinitionPass change; same one-forced-re-parse cost.
-      COLLECTOR_VERSION = 4
+      # 5 = a top-level `::Const` receiver resolves like `Const` (ReceiverShape),
+      # so an older blob's `::Const.call` edge would still point at a gem.
+      COLLECTOR_VERSION = 5
 
       CACHE_SUBDIR = ".cache"
 
