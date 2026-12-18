@@ -49,7 +49,7 @@ module Archbuddy
                       when :declared_instance  then on_declared_instance(type.fq, name)
                       when :inherited_instance then on_inherited_instance(type, name)
                       end
-              return found if type.exact || type.lookup == :enclosing_class
+              return found if type.exact || type.self_bound
               return with_overrides(found, type.fq, name) if found
 
               on_subclasses_only(type.fq, name)
@@ -121,9 +121,9 @@ module Archbuddy
 
             # `Invoice.where` on a model is a database operation; otherwise the
             # class method, then the instance form (`Klass.call` running
-            # `Klass#call`), then a reflection-proven crossing — the constant is
-            # a known class but the method is inherited, mixed in or
-            # macro-generated.
+            # `Klass#call`), then a class method a superclass defines, then a
+            # reflection-proven crossing — the constant is a known class but
+            # the method is mixed in or macro-generated.
             def on_class_object(fq, name)
               db_op = db_op(fq, name, :db_op_const_receiver)
               return db_op if db_op
@@ -132,6 +132,9 @@ module Archbuddy
               instance_fq  = "#{fq}##{name}"
               return edge(:const_singleton, singleton_fq) if @table.method?(singleton_fq)
               return edge(:const_instance, instance_fq)    if @table.method?(instance_fq)
+
+              inherited = @table.singleton_ancestor_fq(fq, name)
+              return edge(:const_inherited_singleton, inherited) if inherited
 
               reflect_crossing(fq, name, :reflect_const)
             end

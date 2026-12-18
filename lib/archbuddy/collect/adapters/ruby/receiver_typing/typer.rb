@@ -15,23 +15,42 @@ module Archbuddy
           # The order matters only where two strategies can type the same
           # receiver shape, and then it is the order of evidence strength:
           # parsed source before an ORM vocabulary walk before declared local
-          # types before a runtime observation.
+          # types before a chain of proven steps before a runtime observation.
           class Typer
             # @param table [SymbolTable]
+            # @param dispatch [Dispatch] resolves a chain's steps
             # @param traced_types [#return_type_at, nil] nil when no trace ran
-            def self.default(table:, traced_types: nil)
+            def self.default(table:, dispatch:, traced_types: nil)
+              typer = nil
+              type_of = ->(ctx) { typer.first_type(ctx) }
+              chain = Strategies::ChainHop.new(
+                type_of: type_of,
+                resolve: ->(ctx, name) { typer.first_resolved(ctx) { |t| dispatch.resolve(t, name) } },
+                returns: ReturnTypes.new(table, type_of: type_of)
+              )
               strategies = [
                 Strategies::EnclosingClass.new,
                 Strategies::ConstantReceiver.new,
                 Strategies::OrmChain.new(table),
-                Strategies::KnownVariable.new
+                Strategies::KnownVariable.new,
+                chain
               ]
               strategies << Strategies::ObservedAtRuntime.new(table, traced_types) if traced_types
-              new(strategies)
+              typer = new(strategies)
             end
 
             def initialize(strategies)
               @strategies = strategies.freeze
+            end
+
+            # The first PROVEN type for the receiver, strongest evidence first.
+            # @return [ReceiverType, nil]
+            def first_type(ctx)
+              @strategies.each do |strategy|
+                type = strategy.type_of(ctx)
+                return type if type
+              end
+              nil
             end
 
             # Yields each PROVEN type for the receiver, strongest evidence first,

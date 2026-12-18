@@ -3,6 +3,7 @@
 require "prism"
 require_relative "resolver"
 require_relative "receiver_shape"
+require_relative "return_expression"
 require_relative "receiver_shape_tally"
 require_relative "grape_dsl"
 require_relative "root_dsl/rake_dsl"
@@ -81,14 +82,16 @@ module Archbuddy
             # what "unresolved" means. Diagnostics-only, like every counter
             # above it.
             @receiver_shapes = ReceiverShapeTally.new
-            # Every call on `self`, resolved or not: { caller fq => [[site, name]] }.
-            # Which method such a call runs depends on the subclass `self` is,
-            # so the adapter binds these per subclass (SubclassVariants).
+            # Every call on `self` or `self.class`, resolved or not:
+            # { caller fq => [[site, name, form]] }, form "#" (instance method)
+            # or "." (class method). Which method such a call runs depends on
+            # the subclass `self` is, so the adapter binds these per subclass
+            # (SubclassVariants).
             @self_sites = Hash.new { |h, k| h[k] = [] }
           end
 
-          def add_self_site(from_fq, site, name)
-            @self_sites[from_fq] << [site, name]
+          def add_self_site(from_fq, site, name, form)
+            @self_sites[from_fq] << [site, name, form]
           end
 
           # configurator W3 (C8): one tally per call site whose role has nowhere
@@ -187,10 +190,10 @@ module Archbuddy
         # L1 pre-scan visitor (two-sub-pass). Walks ONE class body collecting,
         # for that class only:
         #   - ivar_types:       every `@x = Const.new` / `@x ||= Const.new`
-        #   - accessor_returns: instance methods whose LAST statement returns a
-        #                       `Const.new` (memoized accessor: `def svc; @svc
-        #                       ||= Const.new; end`, plain `@x = Const.new`, or a
-        #                       bare `Const.new`).
+        #   - accessor_returns: instance methods that return a `Const.new`
+        #                       (memoized accessor: `def svc; @svc ||=
+        #                       Const.new; end`, plain `@x = Const.new`, or a
+        #                       bare `Const.new`), read by ReturnExpression.
         # It does NOT descend into nested class/module bodies (each nested class
         # gets its own pre-scan from the main visitor) so ivars never leak across
         # class boundaries. Pure collector — never edges, never BranchCounter.
@@ -247,37 +250,12 @@ module Archbuddy
             end
           end
 
-          # The const FQ a method's LAST statement returns, when it is exactly a
-          # `Const.new` produced by `@x ||= Const.new`, `@x = Const.new`, or a
-          # bare `Const.new`. Guards the empty-body case (def x; end -> nil).
+          # The const FQ a method returns, when its returned expression
+          # (ReturnExpression — the one rule for what a method returns) is
+          # exactly a `Const.new`, directly or through `@x ||=` / `@x =`.
           def accessor_return_fq(node)
-            body = node.body
-            return nil if body.nil?
-
-            # A method whose body is wrapped in `begin/rescue` (or carries a
-            # `rescue`/`ensure` clause) parses as a Prism::BeginNode, whose
-            # statements live under `.statements` (a StatementsNode), not `.body`.
-            # A plain body is already a StatementsNode. Descend to the StatementsNode
-            # before reading the last statement; decline on anything else.
-            stmts =
-              case body
-              when Prism::StatementsNode then body
-              when Prism::BeginNode      then body.statements
-              end
-            return nil if stmts.nil?
-
-            last = stmts.body.last
-            return nil if last.nil?
-
-            case last
-            when Prism::InstanceVariableOrWriteNode,
-                 Prism::InstanceVariableWriteNode,
-                 Prism::LocalVariableWriteNode,
-                 Prism::LocalVariableOrWriteNode
-              @const_new_fq.call(last.value)
-            when Prism::CallNode
-              @const_new_fq.call(last)
-            end
+            expr = ReturnExpression.of(node.body)
+            expr && @const_new_fq.call(expr)
           end
         end
 
@@ -487,8 +465,11 @@ module Archbuddy
               # "is this unresolved" predicate and the shape classification both
               # belong to the tally; this pass only supplies the pair.
               @acc.receiver_shapes.observe(ctx, resolution)
-              if ctx.enclosing_class && ReceiverShape.self?(node.receiver)
-                @acc.add_self_site(from_fq, node, node.name.to_s)
+              if ctx.enclosing_class
+                form = if ReceiverShape.self?(node.receiver) then "#"
+                       elsif ReceiverShape.self_class?(node.receiver) then "."
+                       end
+                @acc.add_self_site(from_fq, node, node.name.to_s, form) if form
               end
               # v0.13-usage (C3): O(1) read of the pre-scan's result. A plain
               # [] on a plain Hash — a miss is nil and is TALLIED in #record,

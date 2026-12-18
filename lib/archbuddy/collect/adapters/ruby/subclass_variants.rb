@@ -23,6 +23,9 @@ module Archbuddy
         # The binding carries through nested calls: in `deliver as Reminder`, a
         # `self` call to an inherited helper runs `helper as Reminder`.
         #
+        # `self.class.layout` reads the same object's class, so it binds
+        # the same way, to the subclass's class method.
+        #
         # Bodies that bind every call the same way are ONE body: a subclass that
         # overrides nothing the method calls adds nothing to verify. A method
         # with one body keeps its node; with several, each body gets a node and
@@ -87,18 +90,18 @@ module Archbuddy
               return nil if m.nil? || m.singleton || m.flow.nil? || m.owner_fq.nil?
 
               key = @key_for_fq[fq]
-              sites = @self_sites.fetch(fq, []).select { |site, _| @slot_targets[site]&.first == key }
+              sites = @self_sites.fetch(fq, []).select { |site, *| @slot_targets[site]&.first == key }
               return nil if sites.empty?
 
               owner = m.owner_fq
-              classes = [owner] + @table.descendants(owner).reject { |x| override_below(x, owner, m.name) }
+              classes = [owner] + @table.descendants(owner).reject { |x| override_below(x, owner, m.name, "#") }
 
               list = []
               index = {}
               by_binds = {}
               classes.each do |x|
                 binds = {}.compare_by_identity
-                sites.each { |site, name| binds[site] = bind(site, name, x, owner) }
+                sites.each { |site, name, form| binds[site] = bind(site, name, form, x, owner) }
                 index[x] = by_binds[binds.values] ||= (list << Body.new(x, binds)).size - 1
               end
               # Past the cap: the class's own body alone, as before.
@@ -107,13 +110,13 @@ module Archbuddy
               Bodies.new(list, index)
             end
 
-            # The targets of one `self` call when `self` is `x`. An override
-            # between `x` and the method's class wins; otherwise the resolver's
-            # target stands. Either way an in-app method with its own bodies is
-            # entered as the body for `x`.
-            def bind(site, name, x, owner)
+            # The targets of one `self` (or `self.class`) call when `self` is
+            # `x`. An override between `x` and the method's class wins;
+            # otherwise the resolver's target stands. Either way an in-app
+            # method with its own bodies is entered as the body for `x`.
+            def bind(site, name, form, x, owner)
               base = @slot_targets[site].last
-              target = (override_below(x, owner, name) unless x == owner)
+              target = (override_below(x, owner, name, form) unless x == owner)
               target ||= @fq_for_key[base.first] if base.one?
               return base unless target && @table.methods[target]
 
@@ -127,16 +130,17 @@ module Archbuddy
             end
 
             # The method `name` as defined by `x` or a class between `x` and
-            # `owner` (exclusive), or a module one of them includes.
-            def override_below(x, owner, name)
+            # `owner` (exclusive), or a module one of them includes. `form` is
+            # "#" for an instance method, "." for a class method.
+            def override_below(x, owner, name, form)
               seen = {}
               c = x
               while c && c != owner && !seen[c]
                 seen[c] = true
-                own = "#{c}##{name}"
+                own = "#{c}#{form}#{name}"
                 return own if @table.method?(own)
 
-                (@table.classes[c]&.mixins || []).reverse_each do |mixin|
+                (form == "#" ? @table.classes[c]&.mixins || [] : []).reverse_each do |mixin|
                   hit = "#{mixin}##{name}"
                   return hit if @table.method?(hit)
                 end

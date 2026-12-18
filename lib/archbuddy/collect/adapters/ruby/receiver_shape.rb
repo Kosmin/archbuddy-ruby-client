@@ -67,6 +67,12 @@ module Archbuddy
             of(receiver) == :self
           end
 
+          # `self.class` or a bare `class`: the calling object's own class.
+          def self_class?(receiver)
+            receiver.is_a?(Prism::CallNode) && receiver.name == :class &&
+              receiver.arguments.nil? && receiver.block.nil? && self?(receiver.receiver)
+          end
+
           # The fully-qualified constant a LITERAL constant receiver names, or
           # nil. Never touches a scope, never walks a chain.
           #

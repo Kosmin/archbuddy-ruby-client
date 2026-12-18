@@ -13,7 +13,7 @@ module Archbuddy
                 return nil unless ReceiverShape.self?(ctx.receiver) && ctx.enclosing_class
 
                 ReceiverType.new(fq: ctx.enclosing_class, lookup: :enclosing_class, via: :self,
-                                 exact: false)
+                                 exact: false, self_bound: true)
               end
             end
           end

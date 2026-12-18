@@ -64,10 +64,12 @@ module Archbuddy
           # computed by the EscapeScanner; never fabricated true.
           # `flow` is the PathCount expression of the body, its call slots still
           # holding their Prism call nodes; nil for methods with no parsed body.
+          # `returns` is the one expression the body returns (ReturnExpression),
+          # or nil when it has several exits or none that can be read.
           MethodEntry = Struct.new(
             :fq_symbol, :owner_fq, :name, :singleton, :rel_file, :line,
             :branches, :decisions, :endpoint, :entrypoint_category,
-            :outcome_classes, :escapes, :flow,
+            :outcome_classes, :escapes, :flow, :returns,
             keyword_init: true
           ) do
             def initialize(*)
@@ -299,6 +301,22 @@ module Archbuddy
               end
 
               current = @classes[current.superclass]
+            end
+            nil
+          end
+
+          # A class method `name` defined by `fq_name` or a superclass, nearest
+          # first: `Report.build` where only `Report`'s base defines
+          # `def self.build`. Walks the superclass links with full names.
+          def singleton_ancestor_fq(fq_name, name)
+            seen = {}
+            cls = fq_name
+            while cls && !seen[cls]
+              seen[cls] = true
+              hit = "#{cls}.#{name}"
+              return hit if method?(hit)
+
+              cls = hierarchy.parent(cls)
             end
             nil
           end

@@ -6,6 +6,7 @@
 #   receiver_type.rb   the value a strategy proves
 #   strategies/        one file per way of proving a type
 #   typer.rb           the ordered registry — the only place strategies meet
+#   return_types.rb    what an app method returns, proven by the same strategies
 #   dispatch.rb        proven type + name -> the method that runs
 require_relative "receiver_typing/receiver_type"
 require_relative "receiver_typing/strategies/enclosing_class"
@@ -13,5 +14,7 @@ require_relative "receiver_typing/strategies/constant_receiver"
 require_relative "receiver_typing/strategies/orm_chain"
 require_relative "receiver_typing/strategies/known_variable"
 require_relative "receiver_typing/strategies/observed_at_runtime"
+require_relative "receiver_typing/strategies/chain_hop"
+require_relative "receiver_typing/return_types"
 require_relative "receiver_typing/typer"
 require_relative "receiver_typing/dispatch"

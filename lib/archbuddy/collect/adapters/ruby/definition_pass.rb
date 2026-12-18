@@ -6,6 +6,7 @@ require_relative "grape_dsl"
 require_relative "outcome_arity_counter"
 require_relative "path_count"
 require_relative "escape_scanner"
+require_relative "return_expression"
 require_relative "root_dsl/mixin_dsl"
 require_relative "root_dsl/rake_dsl"
 
@@ -130,7 +131,10 @@ module Archbuddy
                 decisions: counter.decisions,
                 flow:      counter.flow,
                 outcome_classes: outcomes,
-                escapes:   escapes
+                escapes:   escapes,
+                # The expression whose value the method returns, typed later by
+                # ReceiverTyping::ReturnTypes once every class is known.
+                returns:   ReturnExpression.of(node.body)
               )
             )
             super

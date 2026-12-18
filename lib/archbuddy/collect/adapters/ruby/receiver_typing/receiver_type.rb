@@ -23,7 +23,11 @@ module Archbuddy
           #             may be an instance of a SUBCLASS (`self` in a base
           #             class, a record a query returned), so a subclass's
           #             override may run instead
-          ReceiverType = Struct.new(:fq, :lookup, :via, :exact, keyword_init: true)
+          #   self_bound => true when the receiver is the calling method's own
+          #             `self` (or `self.class`). Every such call in one body
+          #             runs on the same object, so subclass overrides are
+          #             bound per body (SubclassVariants), never per call.
+          ReceiverType = Struct.new(:fq, :lookup, :via, :exact, :self_bound, keyword_init: true)
         end
       end
     end

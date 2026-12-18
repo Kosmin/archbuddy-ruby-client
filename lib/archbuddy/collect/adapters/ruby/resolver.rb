@@ -89,8 +89,9 @@ module Archbuddy
             # NORMAL case — no trace has been run — and every rule behaves
             # exactly as before then. See R4.9.
             @traced_types = traced_types
-            @typer    = ReceiverTyping::Typer.default(table: table, traced_types: traced_types)
             @dispatch = ReceiverTyping::Dispatch.new(table, reflection: reflection)
+            @typer    = ReceiverTyping::Typer.default(table: table, dispatch: @dispatch,
+                                                     traced_types: traced_types)
           end
 
           # @param ctx [CallContext]
