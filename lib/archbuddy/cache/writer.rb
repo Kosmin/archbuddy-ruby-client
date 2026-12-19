@@ -127,7 +127,10 @@ module Archbuddy
       # like an observation in the one artifact humans actually review. A repo
       # with no overlay emits byte-identical fragments either way, so the cost
       # is one forced re-serialize and no committed diff.
-      SERIALIZER_VERSION = 7
+      # 8 = the root aggregate carries `class_groups` (findings 1.15): per
+      # class, the cost of the code that runs when it is `self`, own and
+      # inherited, and its family's. A v7 serializer would drop the block.
+      SERIALIZER_VERSION = 8
 
       # v0.13 (v5): the per-node compass stamp keys on committed fragment
       # nodes. All four ALWAYS present on a v5 fragment (deterministic shape,
@@ -189,6 +192,7 @@ module Archbuddy
       # @return [Hash] { aggregate: <rel>, fragments: [<rel>, …] }
       def write(graph:, id_map:, findings: nil, diagnostics: nil)
         resolver  = Deanonymizer.new(id_map)
+        @class_parents = (graph["classes"] || []).to_h { |r| [r["id"], r["parent"]] }
         by_file   = group_nodes_by_file(graph, resolver, findings && findings["reusability"],
                                         findings && findings["locality"])
         edges     = deanonymize_edges(graph, resolver)
@@ -531,6 +535,10 @@ module Archbuddy
             # keys — per-exit-point averages once E1 splits the sinks.
             merge_egress_cost!(doc["egress"], scores)
           end
+          # v8: findings 1.15 `class_groups`, de-anonymized. Present-iff-source
+          # and non-empty — absence, never a fabricated empty table.
+          groups = findings["class_groups"]
+          doc["class_groups"] = class_group_rows(groups, resolver) if groups.is_a?(Hash) && !groups.empty?
         else
           # collect path (no findings yet): PRESERVE any scores + smell already
           # committed by a prior analyze/reset, so a plain `collect` (e.g. an
@@ -571,7 +579,8 @@ module Archbuddy
 
         doc["scores"]              = prior["scores"]              if prior.key?("scores")
         doc["multiplexer_proxies"] = prior["multiplexer_proxies"] if prior.key?("multiplexer_proxies")
-        %w[blast_radius forward_depth reverse_depth branching_factor variety_mass reusability].each do |key|
+        %w[blast_radius forward_depth reverse_depth branching_factor variety_mass reusability
+           class_groups].each do |key|
           doc[key] = prior[key] if prior.key?(key)
         end
         carry_entrypoint_cost!(doc["entrypoints"], prior["entrypoints"]) if prior["entrypoints"].is_a?(Hash)
@@ -971,6 +980,21 @@ module Archbuddy
             "headline"   => row["headline"]
           }
         end
+      end
+
+      # v8: one row per findings-1.15 `class_groups` entry, the engine's parts
+      # ({count, bits} for own / inherited / as_run, plus family's {classes,
+      # count, bits} when the class has subclasses) copied VERBATIM, with the
+      # opaque class and parent ids named. Sorted by class name so a re-run
+      # writes the same bytes and a diff reads class by class. The parent
+      # comes from the graph's `classes` rows; nil when it is not app code.
+      def class_group_rows(groups, resolver)
+        groups.map do |cls_id, row|
+          {
+            "class" => resolver.class_symbol(cls_id) || cls_id,
+            "parent" => (parent = @class_parents[cls_id]) && (resolver.class_symbol(parent) || parent)
+          }.merge(row.slice("own", "inherited", "as_run", "family"))
+        end.sort_by { |r| r["class"].to_s }
       end
 
       # --- filesystem + helpers ------------------------------------------------

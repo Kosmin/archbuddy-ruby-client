@@ -24,6 +24,12 @@ ids:
     kind: class_rollup
     line: 1
     symbol: MailerWorker
+  cls_7db14dcd5103:
+    class_id:
+    file: app/jobs/base_job.rb
+    kind: class_rollup
+    line: 1
+    symbol: BaseJob
   cls_b56d3b78d69f:
     class_id:
     file: app/jobs/base_job.rb

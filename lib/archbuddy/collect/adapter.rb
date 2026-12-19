@@ -10,9 +10,10 @@ module Archbuddy
     # metaprogramming call sites were skipped) for the CLI to surface to the
     # user. It is deliberately consumed by the CLI ONLY and NEVER by the
     # Anonymizer — diagnostics must not leak into graph.yml node/edge data.
-    AdapterResult = Struct.new(:nodes, :edges, :entrypoints, :diagnostics, keyword_init: true) do
+    AdapterResult = Struct.new(:nodes, :edges, :entrypoints, :diagnostics, :class_groups, keyword_init: true) do
       def initialize(*)
         super
+        self.class_groups ||= []
         self.nodes       ||= []
         self.edges       ||= []
         self.entrypoints ||= []

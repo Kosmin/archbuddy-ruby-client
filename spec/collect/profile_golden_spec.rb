@@ -46,6 +46,14 @@ require "support/golden_corpus"
 # committing: five changed `schema_version` lines, 44 added `flow:` blocks (one
 # per method node), ZERO other removed lines, and all five id-map goldens plus
 # the cron ledger byte-untouched — no node, edge or entrypoint moved.
+#
+# RE-BASELINED A FOURTH TIME, BY class groups (graph schema 1.9 -> 1.10). Each
+# graph gains an OPTIONAL top-level `classes` section: per class, its parent
+# and the ids of the nodes it runs, own and inherited. Audited before
+# committing: five changed `schema_version` lines, the added `classes` blocks,
+# ZERO other removed lines; one id-map gains a class_rollup entry (BaseJob, a
+# parent with no methods of its own, named only as a `parent`). No node, edge
+# or entrypoint moved.
 RSpec.describe "profile migration golden" do
   Archbuddy::GoldenCorpus.corpora.each_key do |corpus|
     describe "corpus #{corpus.inspect}" do

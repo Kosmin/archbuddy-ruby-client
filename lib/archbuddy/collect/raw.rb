@@ -122,6 +122,17 @@ module Archbuddy
 
       # An entrypoint, referenced by the real_key of its RawNode.
       RawEntrypoint = Struct.new(:node_key, keyword_init: true)
+
+      # The nodes that run when a class is `self`, split into the class's own
+      # methods and the ones it inherits or includes (Ruby::ClassGroups).
+      # Classes are named the way node rollups name them, (file, symbol); the
+      # parent is nil when the superclass is not application code.
+      RawClassGroup = Struct.new(
+        :class_rel_file, :class_line, :class_symbol,
+        :parent_rel_file, :parent_line, :parent_symbol,
+        :own, :inherited,
+        keyword_init: true
+      )
     end
   end
 end

@@ -22,6 +22,7 @@ require_relative "ruby/generated_nodes"
 require_relative "ruby/unresolved_census"
 require_relative "ruby/organizer_nodes"
 require_relative "ruby/subclass_variants"
+require_relative "ruby/class_groups"
 
 module Archbuddy
   module Collect
@@ -289,6 +290,7 @@ module Archbuddy
 
           AdapterResult.new(
             nodes: nodes, edges: edges, entrypoints: entrypoints,
+            class_groups: class_groups(table, key_for_fq, variants),
             # Honest about metaprogramming blind spots (D-intent): these call
             # sites were detected but produce no edges (we cannot statically
             # resolve their targets). Surfaced as a diagnostic count only —
@@ -825,6 +827,21 @@ module Archbuddy
             slot_for((targets && targets[site]) || to_keys) if from_key == slots_key
           end
           Ruby::PathCount.to_wire(resolved)
+        end
+
+        # The nodes that run as each class, for the engine's per-class and
+        # per-family scores. Named the way node rollups name classes.
+        def class_groups(table, key_for_fq, variants)
+          Ruby::ClassGroups.build(table: table, key_for_fq: key_for_fq, body_for: variants.body_for || {})
+                           .map do |g|
+            c = g.class_entry
+            p = g.parent_entry
+            Raw::RawClassGroup.new(
+              class_rel_file: c.rel_file, class_line: c.line, class_symbol: c.fq_name,
+              parent_rel_file: p&.rel_file, parent_line: p&.line, parent_symbol: p&.fq_name,
+              own: g.own, inherited: g.inherited
+            )
+          end
         end
 
         # Hands the bound `self` calls to SubclassVariants, with each call

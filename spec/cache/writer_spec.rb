@@ -842,4 +842,55 @@ RSpec.describe Archbuddy::Cache::Writer do
       end
     end
   end
+
+  # --- serializer v8: findings 1.15 class_groups --------------------------------
+
+  describe "class groups" do
+    def group_findings(a)
+      f = score_findings(a)
+      part = ->(count, bits) { { "count" => count, "bits" => bits } }
+      f["class_groups"] = {
+        cls_id_for(a, "Billing::Invoice") => {
+          "own" => part.(2, 3.5), "inherited" => part.(0, nil), "as_run" => part.(2, 3.5)
+        }
+      }
+      f
+    end
+
+    it "writes one named row per class into the root aggregate" do
+      Dir.mktmpdir do |dir|
+        a = anon
+        Archbuddy::Cache::Writer.new(project_root: dir).write(graph: a.graph, id_map: a.id_map, findings: group_findings(a))
+        agg = JSON.parse(File.read(File.join(dir, "archbuddy-findings.json")))
+
+        expect(agg["class_groups"]).to eq([{
+          "class" => "Billing::Invoice", "parent" => nil,
+          "own" => { "count" => 2, "bits" => 3.5 }, "inherited" => { "count" => 0, "bits" => nil },
+          "as_run" => { "count" => 2, "bits" => 3.5 }
+        }])
+        expect(File.read(File.join(dir, "archbuddy-findings.json"))).not_to match(/\bcls_[0-9a-f]{12}\b/)
+      end
+    end
+
+    it "keeps the rows through a plain collect, which has no findings to refresh them" do
+      Dir.mktmpdir do |dir|
+        a = anon
+        writer = Archbuddy::Cache::Writer.new(project_root: dir)
+        writer.write(graph: a.graph, id_map: a.id_map, findings: group_findings(a))
+        rich = JSON.parse(File.read(File.join(dir, "archbuddy-findings.json")))
+
+        writer.write(graph: a.graph, id_map: a.id_map, findings: nil)
+        after = JSON.parse(File.read(File.join(dir, "archbuddy-findings.json")))
+        expect(after["class_groups"]).to eq(rich["class_groups"])
+      end
+    end
+
+    it "writes no key from findings without groups" do
+      Dir.mktmpdir do |dir|
+        write_into(dir, findings: score_findings(anon))
+        agg = JSON.parse(File.read(File.join(dir, "archbuddy-findings.json")))
+        expect(agg).not_to have_key("class_groups")
+      end
+    end
+  end
 end

@@ -162,7 +162,10 @@ module Archbuddy
             #               whose flow differs from the resolver's targets.
             # flow_source:  { node key => MethodEntry } for the body nodes.
             # choices:      { method node key => [body node key, ...] }
-            Result = Struct.new(:nodes, :edges, :site_targets, :flow_source, :choices, keyword_init: true)
+            # body_for: [method fq, self class] -> the body node that runs for
+            # that class, for methods with several bodies (ClassGroups).
+            Result = Struct.new(:nodes, :edges, :site_targets, :flow_source, :choices, :body_for,
+                                keyword_init: true)
 
             def initialize(table:, binder:, key_for_fq:, slot_targets:, nodes:, edges:, site_usage:)
               @table = table
@@ -182,6 +185,7 @@ module Archbuddy
               site_targets = {}
               flow_source = {}
               choices = {}
+              body_for = {}
               rebound = {} # node key => [method fq, binds]
               specialised.each do |fq, bodies|
                 key = @key_for_fq[fq]
@@ -189,6 +193,7 @@ module Archbuddy
                   rebound[key] = [fq, bodies.list.first.binds]
                 else
                   choices[key] = bodies.list.each_index.map { |i| body_keys[[fq, i]] }
+                  bodies.index.each { |x, i| body_for[[fq, x]] = body_keys[[fq, i]] }
                   bodies.list.each_with_index do |body, i|
                     rebound[body_keys[[fq, i]]] = [fq, body.binds]
                     flow_source[body_keys[[fq, i]]] = @table.methods[fq]
@@ -201,7 +206,8 @@ module Archbuddy
               end
 
               Result.new(nodes: @nodes, edges: rewire(rebound, site_targets, choices),
-                         site_targets: site_targets, flow_source: flow_source, choices: choices)
+                         site_targets: site_targets, flow_source: flow_source, choices: choices,
+                         body_for: body_for)
             end
 
             private

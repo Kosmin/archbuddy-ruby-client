@@ -1,4 +1,20 @@
 ---
+classes:
+- id: cls_9433393e115d
+  inherited: []
+  own:
+  - n_08bb59686a0d
+  parent:
+- id: cls_b2e951fcb50b
+  inherited: []
+  own:
+  - n_bb9d4823332c
+  - n_e348f0cf638f
+  - n_b12661b4b862
+  - n_2915376b0e45
+  - n_203f7cbbf624
+  - n_2c5fb0268163
+  parent:
 edges:
 - calls: 1
   count:
@@ -193,4 +209,4 @@ nodes:
   self_time_ms:
   terminal_kind: gem
   total_time_ms:
-schema_version: '1.9'
+schema_version: '1.10'

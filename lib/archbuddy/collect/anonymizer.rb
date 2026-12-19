@@ -104,6 +104,20 @@ module Archbuddy
           end
       end
 
+      # The top-level `classes` section (graph 1.10): read from the installed
+      # engine's schema, like `flow`, so an older engine gets a graph it accepts.
+      def self.graph_schema_accepts_classes?
+        return @graph_schema_accepts_classes unless @graph_schema_accepts_classes.nil?
+
+        @graph_schema_accepts_classes =
+          begin
+            schema = JSON.parse(File.read(ArchitectureAuditor::Contract::Validator.schema_path(:graph)))
+            schema.fetch("properties").key?("classes")
+          rescue StandardError
+            false
+          end
+      end
+
       def self.graph_schema_accepts_unresolved_calls?
         return @graph_schema_accepts_unresolved_calls unless @graph_schema_accepts_unresolved_calls.nil?
 
@@ -395,6 +409,8 @@ module Archbuddy
           "edges"       => build_edges,
           "entrypoints" => build_entrypoints
         }
+        classes = build_classes
+        graph["classes"] = classes if classes.any? && self.class.graph_schema_accepts_classes?
 
         Result.new(graph: graph, id_map: { "ids" => @id_map_ids })
       end
@@ -418,19 +434,43 @@ module Archbuddy
       # id-map (with kind:"class_rollup"). Returns the cls_ id; it is referenced
       # by nodes via class_id but NEVER added to graph nodes[] (D42).
       def class_id_for(raw)
+        class_id_of(raw.class_rel_file, raw.class_line, raw.class_symbol)
+      end
+
+      def class_id_of(rel_file, line, symbol)
         # v0.8: class identity is (class_rel_file, class_symbol) — NO class_line.
         # The dedup key mirrors the engine canonical key (NUL-joined, line-free).
-        key = "#{raw.class_rel_file}\x00#{raw.class_symbol}"
+        key = "#{rel_file}\x00#{symbol}"
         @class_ids[key] ||= begin
-          cls_id = Ids.class_id(raw.class_rel_file.to_s, raw.class_symbol)
+          cls_id = Ids.class_id(rel_file.to_s, symbol)
           @id_map_ids[cls_id] = {
-            "file"     => raw.class_rel_file,
-            "line"     => raw.class_line,
-            "symbol"   => raw.class_symbol,
+            "file"     => rel_file,
+            "line"     => line,
+            "symbol"   => symbol,
             "kind"     => "class_rollup",
             "class_id" => nil
           }
           cls_id
+        end
+      end
+
+      # One row per class group, in opaque ids: the class, its parent class (or
+      # nil) and the node ids of its own and inherited members. Members are
+      # ids the nodes already carry, so the section adds no app semantics
+      # beyond which nodes run together.
+      def build_classes
+        groups = @adapter_result.respond_to?(:class_groups) ? @adapter_result.class_groups : nil
+        (groups || []).filter_map do |g|
+          own = g.own.filter_map { |k| @id_for_key[k] }.uniq
+          inherited = g.inherited.filter_map { |k| @id_for_key[k] }.uniq - own
+          next if own.empty? && inherited.empty?
+
+          {
+            "id"        => class_id_of(g.class_rel_file, g.class_line, g.class_symbol),
+            "parent"    => g.parent_symbol && class_id_of(g.parent_rel_file, g.parent_line, g.parent_symbol),
+            "own"       => own,
+            "inherited" => inherited
+          }
         end
       end
 
