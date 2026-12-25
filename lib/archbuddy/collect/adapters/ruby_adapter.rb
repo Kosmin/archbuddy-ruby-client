@@ -248,15 +248,16 @@ module Archbuddy
           # infer an outcome arity from — so it must not be visible to them.
           minted = register_generated_methods!(table)
 
-          acc = Ruby::Accumulator.new
-          run_resolution_pass(fragments, table, acc)
-
           # v0.10 W1-A1: ONE categorized detection ({fq => category}, ordered,
           # first-match-wins precedence). The keys ARE the entrypoint set (the
           # detector's flat contract); the values are stamped onto the method
           # RawNodes as entrypoint_kind so the category rides the id-map (and
-          # graph.yml once the engine schema declares the field).
+          # graph.yml once the engine schema declares the field). It reads only
+          # the table, and resolution needs it: the framework calls an
+          # entrypoint, so its parameters are never typed from our callers.
           ep_categories = Ruby::EntrypointDetector.new(config).detect_categorized(table)
+
+          acc = run_resolution_pass(fragments, table, ep_categories.keys)
 
           # Build nodes first, indexing each by its fq symbol -> real_key so edges
           # and entrypoints reference the exact same keys.
@@ -424,18 +425,39 @@ module Archbuddy
           end
         end
 
-        def run_resolution_pass(fragments, table, acc)
+        # Rounds of the resolution pass. Each round types parameters from what
+        # the previous round's calls proved (ParameterEvidence), which can
+        # resolve more calls, which can prove more parameters. The types only
+        # grow, so the rounds stop when a round proves nothing new, or after
+        # PARAMETER_ROUNDS; the last round's edges are the ones kept, and they
+        # used only types an earlier round proved. Each round lets a type
+        # travel one more hop (caller -> parameter -> next parameter); on a
+        # large app three rounds reached every cost change a fixpoint did.
+        PARAMETER_ROUNDS = 3
+
+        def run_resolution_pass(fragments, table, entrypoints)
           # Build the config-selected probes ONCE (stateless; reused per file).
-          # Empty in the seam wave (ProbeRegistry::PROBES == []) -> [] -> no-op.
           # `rel_file` (v0.10 W2-B) lets the pass recognize rake surfaces so
           # task-body calls resolve to edges (F5 mirror push).
           probes = Ruby::ProbeRegistry.for(config)
-          fragments.each do |fragment|
-            fragment.parsed_value.accept(
-              Ruby::ResolutionPass.new(table, acc, probes: probes, rel_file: fragment.rel_file,
-                                       reflection: reflection_table,
-                                       traced_types: traced_types)
-            )
+          hidden = Ruby::ReceiverTyping::UnseenCallers.names(
+            fragments.map(&:parsed_value), templates: Ruby::FileEnumerator.new(root, config).templates
+          )
+          types = {}
+          PARAMETER_ROUNDS.times do |round|
+            acc = Ruby::Accumulator.new
+            evidence = Ruby::ReceiverTyping::ParameterEvidence.new(hidden_names: hidden, entrypoints: entrypoints)
+            fragments.each do |fragment|
+              fragment.parsed_value.accept(
+                Ruby::ResolutionPass.new(table, acc, probes: probes, rel_file: fragment.rel_file,
+                                         reflection: reflection_table, traced_types: traced_types,
+                                         parameter_types: types, evidence: evidence)
+              )
+            end
+            proven = evidence.types
+            return acc if proven == types || round == PARAMETER_ROUNDS - 1
+
+            types = proven
           end
         end
 

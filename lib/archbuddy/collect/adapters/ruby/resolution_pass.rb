@@ -264,8 +264,12 @@ module Archbuddy
           # path. Only consulted by the rake mirror push (RakeDsl.rake_file?
           # guard) — nil (the historical construction) simply never
           # recognizes rake, leaving all prior behavior untouched.
+          # `parameter_types` ({fq => {param => ReceiverType}}) seeds each
+          # method's parameters on entry; `evidence` (ParameterEvidence)
+          # collects what this round's calls prove for the next. Both
+          # optional: without them parameters stay unknown, as before.
           def initialize(symbol_table, accumulator, probes: [], rel_file: nil, reflection: nil,
-                         traced_types: nil)
+                         traced_types: nil, parameter_types: {}, evidence: nil)
             @table     = symbol_table
             @acc       = accumulator
             # OPTIONAL boot-reflection table, forwarded to the resolver's R3.5
@@ -313,6 +317,8 @@ module Archbuddy
             @locals           = ReceiverTyping::LocalScope.new
             @ivar_types       = Hash.new { |h, k| h[k] = {} }
             @accessor_returns = Hash.new { |h, k| h[k] = {} }
+            @parameter_types  = parameter_types
+            @evidence         = evidence
             super()
           end
 
@@ -353,6 +359,7 @@ module Archbuddy
             # Locals never leak across methods (L1): reset on def entry. The
             # class-scoped ivar/accessor maps (built by the pre-scan) persist.
             reset_locals!
+            enter_parameters(fq_symbol, node.parameters)
             # v0.13-usage (C3): the usage class is PRE-COMPUTED per scope, not
             # tracked on a stack while we walk. Prism's visitor hands
             # visit_call_node no parent context, so a stack would mean
@@ -479,6 +486,11 @@ module Archbuddy
               # [] on a plain Hash — a miss is nil and is TALLIED in #record,
               # never defaulted to a class.
               record(resolution, from_fq, node, usage: @usage_by_node[node.node_id])
+              observe_arguments(resolution, node)
+            else
+              # A call outside any method body is never an edge, so whatever
+              # it calls has a caller we cannot type.
+              @evidence&.unseen_caller(node.name.to_s)
             end
             super
           end
@@ -630,14 +642,45 @@ module Archbuddy
           # variable keeps a type; the older `Const.new` scope follows it, so a
           # variable assigned both ways is unknown in both.
           def assign_local(name, value)
+            @locals.assign(name, value_type(value))
             fq = const_new_fq(value)
-            type = if fq
-                     ReceiverTyping::ReceiverType.new(fq: fq, lookup: :declared_instance, via: :typed, exact: true)
-                   else
-                     @resolver.type_of_value(value_context(value))
-                   end
-            @locals.assign(name, type)
             record_local_type(name, fq && @locals.known?(name) ? fq : nil)
+          end
+
+          # What a value expression is, when this method's code proves it.
+          def value_type(value)
+            fq = const_new_fq(value)
+            if fq
+              ReceiverTyping::ReceiverType.new(fq: fq, lookup: :declared_instance, via: :typed, exact: true)
+            else
+              @resolver.type_of_value(value_context(value))
+            end
+          end
+
+          # The method's parameters, typed by what its callers proved.
+          def enter_parameters(fq, params)
+            @evidence&.define(fq, params)
+            @parameter_types.fetch(fq, {}).each { |name, type| @locals.seed(name, type) }
+          end
+
+          # What this call passes, for the next round's parameter types. Only
+          # a call that runs a method of its own name says which argument is
+          # which; a probe's edge (`perform_async` -> `perform`) does not.
+          def observe_arguments(resolution, node)
+            return unless @evidence
+
+            name = node.name.to_s
+            case resolution.action
+            when :edge
+              targets = [resolution.target_fq, *Array(resolution.overrides)]
+              if resolution.provenance.nil? && targets.all? { |fq| fq.split(/[#.]/).last == name }
+                @evidence.call(targets, ReceiverTyping::CallArguments.of(node) { |arg| value_type(arg) })
+              else
+                @evidence.opaque_call(targets)
+              end
+            when :drop then nil
+            else @evidence.unseen_caller(name)
+            end
           end
 
           def forget_local(name)

@@ -135,16 +135,31 @@ module Archbuddy
         File.join(".archbuddy", "receiver_types.json")
       ].freeze
 
-      # { rel_path => content digest } for the runtime inputs present, or nil
-      # when there are none — so a project that never runs reflect or trace
-      # writes the same manifest as before. A recorded input that is now gone,
-      # or one that appeared, reads STALE through the same comparison.
+      # { rel_path => content digest } for the runtime inputs present, plus
+      # one digest over every view template (a word in a template can stop a
+      # parameter being typed, UnseenCallers); nil when there are none — so a
+      # project that never runs reflect or trace and has no templates writes
+      # the same manifest as before. A recorded input that is now gone, or one
+      # that appeared, reads STALE through the same comparison.
       def input_stamp(project_root)
         stamp = RUNTIME_INPUTS.each_with_object({}) do |rel, acc|
           abs = File.join(project_root, rel)
           acc[rel] = Digest::SHA256.file(abs).hexdigest if File.file?(abs)
         end
+        templates = template_stamp(project_root)
+        stamp["templates"] = templates if templates
         stamp.empty? ? nil : stamp
+      end
+
+      def template_stamp(project_root)
+        config = Archbuddy::Collect::Config.new(language: "ruby")
+        paths = Archbuddy::Collect::Adapters::Ruby::FileEnumerator.new(project_root, config).templates
+        return nil if paths.empty?
+
+        digest = Digest::SHA256.new
+        root = File.expand_path(project_root)
+        paths.each { |abs| digest << abs.delete_prefix(root) << "\0" << Digest::SHA256.file(abs).digest }
+        digest.hexdigest
       end
 
       # The same default-config enumeration the collect pipeline uses.

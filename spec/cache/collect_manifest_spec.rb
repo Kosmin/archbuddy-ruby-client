@@ -217,6 +217,19 @@ RSpec.describe Archbuddy::Cache::CollectManifest do
         expect(described_class.fresh?(project_root: dir)).to be(false)
       end
     end
+
+    # A word in a view template can stop a parameter being typed.
+    it "reads STALE when a view template changes" do
+      with_fixture_app do |dir|
+        write_input(dir, "app/views/home/show.html.erb", "<%= greet(@user) %>\n")
+        run_collect(dir)
+        expect(described_class.read(dir).dig("inputs", "templates")).to be_a(String)
+        expect(described_class.fresh?(project_root: dir)).to be(true)
+
+        write_input(dir, "app/views/home/show.html.erb", "<%= farewell(@user) %>\n")
+        expect(described_class.fresh?(project_root: dir)).to be(false)
+      end
+    end
   end
 
   it "leaves the COMMITTED cache bytes unchanged by the manifest write" do

@@ -8,6 +8,7 @@
 #   typer.rb           the ordered registry — the only place strategies meet
 #   return_types.rb    what an app method returns, proven by the same strategies
 #   dispatch.rb        proven type + name -> the method that runs
+#   parameter_*.rb     what a method's callers prove about its parameters
 require_relative "receiver_typing/receiver_type"
 require_relative "receiver_typing/strategies/enclosing_class"
 require_relative "receiver_typing/strategies/constant_receiver"
@@ -22,3 +23,7 @@ require_relative "receiver_typing/strategies/chain_hop"
 require_relative "receiver_typing/return_types"
 require_relative "receiver_typing/typer"
 require_relative "receiver_typing/dispatch"
+require_relative "receiver_typing/call_arguments"
+require_relative "receiver_typing/parameter_signature"
+require_relative "receiver_typing/parameter_evidence"
+require_relative "receiver_typing/unseen_callers"

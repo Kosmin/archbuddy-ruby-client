@@ -50,7 +50,9 @@ module Archbuddy
       # calls, chained receivers, reflected associations and assigned locals.
       # The passes re-run over the whole tree on every collect, but a manifest
       # stamped 5 would call an unchanged tree fresh and serve the old graph.
-      COLLECTOR_VERSION = 6
+      # 7 = parameters typed from what every caller passes (ParameterEvidence);
+      # same reason as 6.
+      COLLECTOR_VERSION = 7
 
       CACHE_SUBDIR = ".cache"
 

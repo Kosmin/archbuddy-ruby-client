@@ -58,6 +58,18 @@ module Archbuddy
             found
           end
 
+          # View templates call helpers from code we do not parse.
+          TEMPLATE_GLOBS = ["**/*.erb", "**/*.haml", "**/*.slim", "**/*.jbuilder",
+                            "**/*.builder", "**/*.rabl"].freeze
+
+          # @return [Array<String>] absolute template paths, ignore list applied
+          def templates
+            return [] unless File.directory?(@root)
+
+            TEMPLATE_GLOBS.flat_map { |pattern| Dir.glob(File.join(@root, pattern)) }
+                          .uniq.reject { |path| ignored?(path) }.sort
+          end
+
           private
 
           # The Ruby-source family for a single-file target: .rb, .rake, or

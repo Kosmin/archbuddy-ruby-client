@@ -44,6 +44,11 @@ module Archbuddy
                 end
             end
 
+            # A parameter's type, proven by its callers, set on method entry.
+            def seed(name, type)
+              @state[name] = type
+            end
+
             # Written some way no rule reads (`a, b = ...`, `x += 1`, `rescue => x`).
             def forget(name)
               @state[name] = UNKNOWN
