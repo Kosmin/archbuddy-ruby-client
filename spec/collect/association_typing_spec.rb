@@ -105,6 +105,14 @@ RSpec.describe "Receivers typed from reflected associations" do
     expect(callees(result, "Order#ship")).to include("LineItem#price")
   end
 
+  it "types the record a block receives from an association collection" do
+    result = collect({ "app/line_item.rb" => line_item,
+                       "app/order.rb" => order("line_items.each { |item| item.price }") },
+                     associations: has_many_line_items)
+
+    expect(callees(result, "Order#ship")).to include("LineItem#price")
+  end
+
   it "runs the target's class method when a collection calls it" do
     result = collect({ "app/line_item.rb" => line_item, "app/order.rb" => order("line_items.overdue") },
                      associations: has_many_line_items)

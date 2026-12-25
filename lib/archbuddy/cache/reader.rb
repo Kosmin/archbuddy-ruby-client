@@ -52,7 +52,9 @@ module Archbuddy
       # stamped 5 would call an unchanged tree fresh and serve the old graph.
       # 7 = parameters typed from what every caller passes (ParameterEvidence);
       # same reason as 6.
-      COLLECTOR_VERSION = 7
+      # 8 = block parameters typed from the relation they iterate, and model
+      # chains ending on a relation (`Order.where(...)`) typed as one.
+      COLLECTOR_VERSION = 8
 
       CACHE_SUBDIR = ".cache"
 

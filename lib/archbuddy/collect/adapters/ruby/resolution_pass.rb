@@ -319,6 +319,10 @@ module Archbuddy
             @accessor_returns = Hash.new { |h, k| h[k] = {} }
             @parameter_types  = parameter_types
             @evidence         = evidence
+            # Block parameters typed from the relation the block iterates,
+            # keyed by the block node until the walk reaches it.
+            @block_elements   = ReceiverTyping::BlockElements.new(symbol_table, type_of: ->(v) { value_type(v) })
+            @block_seeds      = {}.compare_by_identity
             super()
           end
 
@@ -492,6 +496,7 @@ module Archbuddy
               # it calls has a caller we cannot type.
               @evidence&.unseen_caller(node.name.to_s)
             end
+            remember_block_elements(node)
             super
           end
 
@@ -530,7 +535,10 @@ module Archbuddy
 
           # A block's parameters and its own locals are new variables.
           def visit_block_node(node)
-            in_block_scope(node) { super }
+            in_block_scope(node) do
+              @block_seeds.delete(node)&.each { |name, type| @locals.seed(name, type) }
+              super
+            end
           end
 
           def visit_lambda_node(node)
@@ -655,6 +663,15 @@ module Archbuddy
             else
               @resolver.type_of_value(value_context(value))
             end
+          end
+
+          # Typed BEFORE the walk enters the receiver and arguments, with the
+          # locals as they are at the call.
+          def remember_block_elements(node)
+            return unless node.block.is_a?(Prism::BlockNode)
+
+            seeds = @block_elements.seeds(node)
+            @block_seeds[node.block] = seeds unless seeds.empty?
           end
 
           # The method's parameters, typed by what its callers proved.

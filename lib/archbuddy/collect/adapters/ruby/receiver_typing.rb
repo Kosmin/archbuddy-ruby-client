@@ -9,6 +9,7 @@
 #   return_types.rb    what an app method returns, proven by the same strategies
 #   dispatch.rb        proven type + name -> the method that runs
 #   parameter_*.rb     what a method's callers prove about its parameters
+#   block_elements.rb  the record a block receives when it iterates a relation
 require_relative "receiver_typing/receiver_type"
 require_relative "receiver_typing/strategies/enclosing_class"
 require_relative "receiver_typing/strategies/constant_receiver"
@@ -27,3 +28,4 @@ require_relative "receiver_typing/call_arguments"
 require_relative "receiver_typing/parameter_signature"
 require_relative "receiver_typing/parameter_evidence"
 require_relative "receiver_typing/unseen_callers"
+require_relative "receiver_typing/block_elements"

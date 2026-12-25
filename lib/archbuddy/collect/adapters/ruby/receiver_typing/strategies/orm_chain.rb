@@ -29,25 +29,30 @@ module Archbuddy
             #   :relation -> :relation    on a relation-returning verb
             #   :relation -> :record      on a record-returning verb
             #   :record   -> STOP         the next call is the one we resolve
-            # Only a :record receiver resolves, because an instance method
-            # called on a Relation is a scope or a delegation, not this method.
+            # A chain ending on :record is an instance of the model; one ending
+            # on :relation is a relation of it, whose calls are ORM verbs or the
+            # model's class methods and scopes (Dispatch#on_relation), never its
+            # instance methods.
             class OrmChain
               def initialize(table)
                 @table = table
               end
 
               def type_of(ctx)
-                fq = record_model_fq(ctx.receiver) or return nil
+                fq, state = chain_end(ctx.receiver)
+                return nil unless fq
 
-                ReceiverType.new(fq: fq, lookup: :inherited_instance, via: :orm_chain,
-                                 exact: false)
+                ReceiverType.new(fq: fq, lookup: state == :record ? :inherited_instance : :relation,
+                                 via: :orm_chain, exact: false)
               end
 
               private
 
               # Walks outermost-inward to collect the chain, then replays it from
               # the constant so the state machine reads in execution order.
-              def record_model_fq(receiver)
+              # @return [Array(String, Symbol), nil] the model and whether the
+              #   chain ends on one record or still on a relation of it
+              def chain_end(receiver)
                 verbs = []
                 node = receiver
                 while node.is_a?(Prism::CallNode)
@@ -77,7 +82,7 @@ module Archbuddy
                     return nil
                   end
                 end
-                state == :record ? const_fq : nil
+                [const_fq, state]
               end
 
               def profile

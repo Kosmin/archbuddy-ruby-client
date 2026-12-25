@@ -54,6 +54,12 @@ require "support/golden_corpus"
 # ZERO other removed lines; one id-map gains a class_rollup entry (BaseJob, a
 # parent with no methods of its own, named only as a `parent`). No node, edge
 # or entrypoint moved.
+#
+# RE-BASELINED A FIFTH TIME, BY relation chains (OrmChain): `Widget.where(...)`
+# is now typed as a relation of Widget, so `.pluck(:id)` on it is the
+# `Widget.pluck` database operation instead of an unknown boundary. Audited
+# before committing: that one edge moved, its unknown boundary node and its
+# id-map entry are gone, nothing else changed.
 RSpec.describe "profile migration golden" do
   Archbuddy::GoldenCorpus.corpora.each_key do |corpus|
     describe "corpus #{corpus.inspect}" do

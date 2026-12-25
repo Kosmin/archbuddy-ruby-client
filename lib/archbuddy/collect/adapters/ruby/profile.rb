@@ -189,6 +189,8 @@ module Archbuddy
           # is not typed by the model. Both false means DECLINE, never "assume".
           def orm_record_verb?(name)   = @orm_record_verbs.include?(name.to_s)
           def orm_relation_verb?(name) = @orm_relation_verbs.include?(name.to_s)
+          # Called with a block on a relation, hands the block one record.
+          def orm_element_verb?(name)  = @orm_element_verbs.include?(name.to_s)
 
           # @return [String, nil] role for an egress (HTTP-client) verb name.
           def egress_verb_role(name) = @egress_verb_roles[name.to_s]
@@ -202,6 +204,7 @@ module Archbuddy
             shapes = orm["chain_shapes"] || {}
             @orm_record_verbs   = set_of(shapes["record_verbs"])
             @orm_relation_verbs = set_of(shapes["relation_verbs"])
+            @orm_element_verbs  = set_of(shapes["element_verbs"])
           end
 
           def load_controllers(controllers)

@@ -83,6 +83,7 @@ RSpec.describe "profile single-source" do
     %w[framework orm base_classes],
     %w[framework orm chain_shapes record_verbs],
     %w[framework orm chain_shapes relation_verbs],
+    %w[framework orm chain_shapes element_verbs],
     %w[framework controllers base_classes],
     %w[framework controllers name_suffixes],
     %w[framework jobs mixins],
