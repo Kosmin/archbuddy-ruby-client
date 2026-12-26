@@ -22,6 +22,16 @@ module Archbuddy
 
             def initialize
               @state = {}
+              @sources = {}
+            end
+
+            # The one expression a variable was assigned, while it has been
+            # assigned exactly once: what to ask about when its type is unknown.
+            # nil for a parameter, or a variable written more than once.
+            # @return [Prism::Node, nil]
+            def source(name)
+              s = @sources[name]
+              s == UNKNOWN ? nil : s
             end
 
             # @return [ReceiverType, nil]
@@ -36,7 +46,9 @@ module Archbuddy
             end
 
             # @param type [ReceiverType, nil] nil: the value proves nothing
-            def assign(name, type)
+            # @param value [Prism::Node, nil] the assigned expression
+            def assign(name, type, value: nil)
+              @sources[name] = @sources.key?(name) || value.nil? ? UNKNOWN : value
               prior = @state[name]
               @state[name] =
                 if type.nil? || prior == UNKNOWN || (prior && !same?(prior, type)) then UNKNOWN
@@ -48,28 +60,37 @@ module Archbuddy
             # A parameter's type, proven by its callers, set on method entry.
             def seed(name, type)
               @state[name] = type
+              @sources.delete(name)
             end
 
             # Written some way no rule reads (`a, b = ...`, `x += 1`, `rescue => x`).
             def forget(name)
               @state[name] = UNKNOWN
+              @sources[name] = UNKNOWN
             end
 
             def reset!
               @state = {}
+              @sources = {}
             end
 
             # Runs the block with `names` as fresh variables, then restores the
             # method's variables of those names as they were.
             def shadow(names)
-              saved = names.each_with_object({}) { |n, acc| acc[n] = @state.delete(n) if @state.key?(n) }
+              saved = [@state, @sources].map { |map| take(map, names) }
               yield
             ensure
-              names.each { |n| @state.delete(n) }
-              @state.merge!(saved) if saved
+              [@state, @sources].zip(saved || []) do |map, kept|
+                names.each { |n| map.delete(n) }
+                map.merge!(kept) if kept
+              end
             end
 
             private
+
+            def take(map, names)
+              names.each_with_object({}) { |n, acc| acc[n] = map.delete(n) if map.key?(n) }
+            end
 
             def same?(a, b)
               a.fq == b.fq && a.lookup == b.lookup

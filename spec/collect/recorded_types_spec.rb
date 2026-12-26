@@ -148,4 +148,43 @@ RSpec.describe "Recorded types" do
     expect(asked["digest"]).to eq(digest_of_def(sources["app/mailer.rb"], :ring))
     expect(asked["calls"]).to eq(["deliver"])
   end
+
+  describe "a call on a local variable" do
+    def with_method(body)
+      sources["app/mailer.rb"] = sources["app/mailer.rb"].sub("  def flush\n", "#{body}\n\n  def flush\n")
+    end
+
+    def sites_for(result, kind, owner)
+      result.type_questions.find { |q| q["kind"] == kind && (q["method"] || q["class"]) == owner }&.fetch("sites")
+    end
+
+    it "asks about what the local was assigned, followed through other locals" do
+      with_method("  def forward\n    found = current\n    held = found\n    held.deliver\n  end")
+      _, result = collect
+
+      expect(sites_for(result, "returns", "Mailer#current")).to eq(2) # relay, and forward through two locals
+    end
+
+    it "is answered by the same record: the local takes the recorded type" do
+      with_method("  def forward\n    found = current\n    found.deliver\n  end")
+      anon, = collect(asserted: [record(returns)])
+
+      expect(edges_from(anon, "Mailer#forward")).to include("Notice#deliver" => "asserted_type")
+    end
+
+    it "asks about a parameter reached through a local, and an instance variable" do
+      with_method("  def forward(item)\n    a = item\n    b = @notice\n    a.deliver\n    b.deliver\n  end")
+      _, result = collect
+
+      expect(sites_for(result, "param", "Mailer#forward")).to eq(1)
+      expect(sites_for(result, "ivar", "Mailer")).to eq(2) # flush, and forward through b
+    end
+
+    it "does not ask about a local assigned more than once: no one expression stands for it" do
+      with_method("  def forward(flag)\n    found = current\n    found = lookup_elsewhere if flag\n    found.deliver\n  end")
+      _, result = collect
+
+      expect(sites_for(result, "returns", "Mailer#current")).to eq(1) # relay only
+    end
+  end
 end

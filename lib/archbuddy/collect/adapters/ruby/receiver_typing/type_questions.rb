@@ -12,6 +12,7 @@ module Archbuddy
           #   gateway.charge    `gateway` a method we parse  -> [:returns, that method, nil]
           #   order.total.round `total` a method we parse    -> [:returns, that method, nil]
           #   @client.post      an instance variable         -> [:ivar, class, "@client"]
+          #   user.notify       `user = finder.lookup` once  -> asked as `finder.lookup` is
           #
           # Asked only for a call whose name some application method has: a
           # name nothing in the app defines resolves to a leaf however its
@@ -35,7 +36,7 @@ module Archbuddy
               return unless table.respond_to?(:method_name?) && table.method_name?(ctx.name.to_s)
               return if type_of.call(ctx)
 
-              key = key_for(ctx, def_fq, def_params, resolve) or return
+              key = key_for(ctx, ctx.receiver, def_fq, def_params, resolve) or return
               entry = (@tally[key] ||= { sites: 0, calls: Hash.new(0) })
               entry[:sites] += 1
               entry[:calls][ctx.name.to_s] += 1
@@ -43,12 +44,22 @@ module Archbuddy
 
             private
 
-            def key_for(ctx, def_fq, def_params, resolve)
-              recv = ctx.receiver
+            # A local assigned exactly once stands for the expression it was
+            # assigned, followed through at most SOURCE_HOPS such locals.
+            SOURCE_HOPS = 3
+
+            def key_for(ctx, recv, def_fq, def_params, resolve, hops = 0)
               case recv
               when Prism::LocalVariableReadNode
                 name = recv.name.to_s
-                [:param, def_fq, name] if def_fq && def_params.include?(name) && ctx.locals&.[](name).nil?
+                source = ctx.locals.source(name) if ctx.locals.respond_to?(:source)
+                if source
+                  return nil if hops >= SOURCE_HOPS
+
+                  key_for(ctx, ReturnExpression.unwrap(source), def_fq, def_params, resolve, hops + 1)
+                elsif def_fq && def_params.include?(name) && ctx.locals&.[](name).nil?
+                  [:param, def_fq, name]
+                end
               when Prism::InstanceVariableReadNode
                 [:ivar, ctx.enclosing_class, recv.name.to_s] if ctx.enclosing_class
               when Prism::CallNode

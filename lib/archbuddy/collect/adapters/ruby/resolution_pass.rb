@@ -665,7 +665,7 @@ module Archbuddy
           # variable keeps a type; the older `Const.new` scope follows it, so a
           # variable assigned both ways is unknown in both.
           def assign_local(name, value)
-            @locals.assign(name, value_type(value))
+            @locals.assign(name, value_type(value), value: value)
             fq = const_new_fq(value)
             record_local_type(name, fq && @locals.known?(name) ? fq : nil)
           end
