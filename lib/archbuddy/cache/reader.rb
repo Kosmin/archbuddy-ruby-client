@@ -54,7 +54,9 @@ module Archbuddy
       # same reason as 6.
       # 8 = block parameters typed from the relation they iterate, and model
       # chains ending on a relation (`Order.where(...)`) typed as one.
-      COLLECTOR_VERSION = 8
+      # 9 = recorded types (TypeRecords) and the receiver-type provenance on
+      # edges (graph 1.11).
+      COLLECTOR_VERSION = 9
 
       CACHE_SUBDIR = ".cache"
 

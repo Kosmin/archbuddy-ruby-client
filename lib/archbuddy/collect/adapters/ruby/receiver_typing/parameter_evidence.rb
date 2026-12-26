@@ -96,14 +96,15 @@ module Archbuddy
               first = proven.first
               return nil unless proven.all? { |t| t.fq == first.fq && t.lookup == first.lookup }
 
-              as_parameter(first, exact: proven.all?(&:exact))
+              as_parameter(first, exact: proven.all?(&:exact),
+                                  evidence: Evidence.weakest(*proven.map(&:evidence)))
             end
 
             # The caller's `self` is, to the callee, an instance of that class.
-            def as_parameter(type, exact:)
+            def as_parameter(type, exact:, evidence:)
               lookup = type.lookup == :enclosing_class ? :inherited_instance : type.lookup
               ReceiverType.new(fq: type.fq, lookup: lookup, via: :caller_argument,
-                               exact: exact && lookup == type.lookup, self_bound: false)
+                               exact: exact && lookup == type.lookup, self_bound: false, evidence: evidence)
             end
           end
         end

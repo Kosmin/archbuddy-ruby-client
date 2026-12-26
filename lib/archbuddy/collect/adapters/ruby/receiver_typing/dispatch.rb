@@ -42,7 +42,18 @@ module Archbuddy
             # @param type [ReceiverType]
             # @param name [String]
             # @return [RubyResolver::Resolution, nil]
+            #
+            # The resolution carries the type's evidence: an edge found on an
+            # observed or recorded type is only as strong as that type.
             def resolve(type, name)
+              found = find(type, name)
+              found.evidence = type.evidence if found
+              found
+            end
+
+            private
+
+            def find(type, name)
               found = case type.lookup
                       when :enclosing_class    then on_enclosing_class(type.fq, name)
                       when :class_object       then on_class_object(type.fq, name)
@@ -55,8 +66,6 @@ module Archbuddy
 
               on_subclasses_only(type.fq, name)
             end
-
-            private
 
             # The method found, plus every subclass override of it.
             def with_overrides(found, fq, name)

@@ -66,10 +66,13 @@ module Archbuddy
           # holding their Prism call nodes; nil for methods with no parsed body.
           # `returns` is the one expression the body returns (ReturnExpression),
           # or nil when it has several exits or none that can be read.
+          # `source_digest` is the digest of the method's own `def ... end`
+          # (TypeRecords.digest): a recorded type of its parameters or return
+          # value holds only while it is unchanged.
           MethodEntry = Struct.new(
             :fq_symbol, :owner_fq, :name, :singleton, :rel_file, :line,
             :branches, :decisions, :endpoint, :entrypoint_category,
-            :outcome_classes, :escapes, :flow, :returns,
+            :outcome_classes, :escapes, :flow, :returns, :source_digest,
             keyword_init: true
           ) do
             def initialize(*)
@@ -135,6 +138,11 @@ module Archbuddy
 
           def class_for(fq_name)
             @classes[fq_name]
+          end
+
+          # True when some application method has this name.
+          def method_name?(name)
+            (@method_names ||= @methods.each_value.map(&:name).to_set).include?(name)
           end
 
           def method_for(fq_symbol)

@@ -18,9 +18,12 @@ module Archbuddy
           # a chain first asks, because only then is every class known.
           class ReturnTypes
             # @param type_of [#call] ctx -> ReceiverType or nil
-            def initialize(table, type_of:)
+            # `records` (Collect::TypeRecords, optional): a return type recorded
+            # for a method whose source proves none.
+            def initialize(table, type_of:, records: nil)
               @table = table
               @type_of = type_of
+              @records = records
               @memo = {}
             end
 
@@ -35,8 +38,18 @@ module Archbuddy
             private
 
             def compute(method_fq)
-              m = @table.methods[method_fq]
-              expr = m&.returns or return nil
+              m = @table.methods[method_fq] or return nil
+              proven(m) || recorded(m)
+            end
+
+            def recorded(m)
+              record = @records&.returns(m.fq_symbol, digest: m.source_digest) or return nil
+
+              ReceiverType.recorded(record, via: :recorded_type)
+            end
+
+            def proven(m)
+              expr = m.returns or return nil
 
               t = @type_of.call(
                 RubyResolver::CallContext.new(name: nil, receiver: expr, enclosing_class: m.owner_fq,
@@ -51,7 +64,8 @@ module Archbuddy
             # unless the proof says it is exactly this class.
             def as_returned(t)
               lookup = %i[class_object relation].include?(t.lookup) ? t.lookup : :inherited_instance
-              ReceiverType.new(fq: t.fq, lookup: lookup, via: :chain_hop, exact: t.exact, self_bound: false)
+              ReceiverType.new(fq: t.fq, lookup: lookup, via: :chain_hop, exact: t.exact, self_bound: false,
+                               evidence: t.evidence)
             end
           end
         end

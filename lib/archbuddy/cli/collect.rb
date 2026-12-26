@@ -144,6 +144,11 @@ module Archbuddy
                      .new(path, config).files.map(&:last)
         Archbuddy::Cache::CollectManifest.write(project_root: target_root, files: enumerated)
 
+        # Which unknown types stand in the way of unresolved calls, for an agent
+        # (`archbuddy types questions`) or a test-run recorder to answer.
+        questions = adapter_result.respond_to?(:type_questions) ? adapter_result.type_questions : nil
+        Archbuddy::Collect::TypeRecords.write_questions(target_root, questions) if questions
+
         skipped = adapter_result.diagnostics[:meta_sites_skipped].to_i
         if skipped.positive?
           warn "note: #{skipped} metaprogramming call site#{'s' if skipped != 1} skipped (no edges)"

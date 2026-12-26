@@ -5,6 +5,7 @@ require "fileutils"
 require_relative "layout"
 require_relative "reader"
 require_relative "writer"
+require_relative "../collect/type_records"
 require_relative "change_detector"
 require_relative "canonical_json"
 require_relative "../collect"
@@ -132,7 +133,10 @@ module Archbuddy
       # either changes the graph while every source hash still matches.
       RUNTIME_INPUTS = [
         File.join(".archbuddy", "reflection.json"),
-        File.join(".archbuddy", "receiver_types.json")
+        File.join(".archbuddy", "receiver_types.json"),
+        # Recorded types (Collect::TypeRecords): the hand-written file here,
+        # the test-run observations folded in by input_stamp.
+        File.join(".archbuddy", "types.yml")
       ].freeze
 
       # { rel_path => content digest } for the runtime inputs present, plus
@@ -148,7 +152,18 @@ module Archbuddy
         end
         templates = template_stamp(project_root)
         stamp["templates"] = templates if templates
+        observed = observed_stamp(project_root)
+        stamp["observed_types"] = observed if observed
         stamp.empty? ? nil : stamp
+      end
+
+      def observed_stamp(project_root)
+        paths = Archbuddy::Collect::TypeRecords.observed_paths(project_root)
+        return nil if paths.empty?
+
+        digest = Digest::SHA256.new
+        paths.each { |abs| digest << File.basename(abs) << "\0" << Digest::SHA256.file(abs).digest }
+        digest.hexdigest
       end
 
       def template_stamp(project_root)

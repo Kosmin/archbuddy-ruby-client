@@ -37,7 +37,11 @@ module Archbuddy
                 return class_of(inner) if class_call?(hop)
 
                 found = @resolve.call(inner, hop.name.to_s)
-                found&.action == :edge ? @returns.type_of(found.target_fq) : nil
+                return nil unless found&.action == :edge
+
+                returned = @returns.type_of(found.target_fq) or return nil
+                evidence = Evidence.weakest(found.evidence, returned.evidence)
+                evidence == returned.evidence ? returned : returned.dup.tap { |t| t.evidence = evidence }
               end
 
               private
@@ -53,7 +57,7 @@ module Archbuddy
                 return nil if t.nil? || t.lookup == :class_object
 
                 ReceiverType.new(fq: t.fq, lookup: :class_object, via: :class_of,
-                                 exact: t.exact, self_bound: t.self_bound)
+                                 exact: t.exact, self_bound: t.self_bound, evidence: t.evidence)
               end
             end
           end

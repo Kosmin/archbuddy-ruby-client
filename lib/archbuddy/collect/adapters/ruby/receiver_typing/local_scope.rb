@@ -40,7 +40,8 @@ module Archbuddy
               prior = @state[name]
               @state[name] =
                 if type.nil? || prior == UNKNOWN || (prior && !same?(prior, type)) then UNKNOWN
-                else prior || as_local(type)
+                elsif prior then weaker_of(prior, type)
+                else as_local(type)
                 end
             end
 
@@ -76,7 +77,12 @@ module Archbuddy
 
             def as_local(type)
               ReceiverType.new(fq: type.fq, lookup: type.lookup, via: :assigned_local,
-                               exact: type.exact, self_bound: type.self_bound)
+                               exact: type.exact, self_bound: type.self_bound, evidence: type.evidence)
+            end
+
+            def weaker_of(prior, type)
+              evidence = Evidence.weakest(prior.evidence, type.evidence)
+              evidence == prior.evidence ? prior : prior.dup.tap { |t| t.evidence = evidence }
             end
           end
         end

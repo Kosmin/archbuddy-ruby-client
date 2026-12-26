@@ -50,7 +50,7 @@ module Archbuddy
                 fq = observed_fq(ctx) or return nil
 
                 ReceiverType.new(fq: fq, lookup: :inherited_instance, via: :traced_receiver,
-                                 exact: true)
+                                 exact: true, evidence: :observed)
               rescue StandardError
                 # A trace is an enrichment like reflection: learn nothing here
                 # rather than fail a collection that would otherwise succeed.

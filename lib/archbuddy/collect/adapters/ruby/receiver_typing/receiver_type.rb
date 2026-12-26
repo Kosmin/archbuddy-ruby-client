@@ -31,7 +31,34 @@ module Archbuddy
           #             `self` (or `self.class`). Every such call in one body
           #             runs on the same object, so subclass overrides are
           #             bound per body (SubclassVariants), never per call.
-          ReceiverType = Struct.new(:fq, :lookup, :via, :exact, :self_bound, keyword_init: true)
+          #   evidence => nil when proven from source; :observed when it rests on
+          #             a type seen while the code ran; :asserted when it rests
+          #             on a type an agent or a person recorded (TypeRecords)
+          ReceiverType = Struct.new(:fq, :lookup, :via, :exact, :self_bound, :evidence, keyword_init: true)
+
+          class ReceiverType
+            # A type recorded rather than proven (Collect::TypeRecords::Record):
+            # an instance of the class, or a relation of the model.
+            def self.recorded(record, via:)
+              new(fq: record.fq, lookup: record.relation ? :relation : :inherited_instance, via: via,
+                  exact: false, self_bound: false, evidence: record.evidence)
+            end
+          end
+
+          # How a fact is known. A type derived from other types is only as
+          # strong as the weakest of them; an edge many call sites share is as
+          # strong as the strongest of its sites.
+          module Evidence
+            RANK = { nil => 0, observed: 1, asserted: 2 }.freeze
+
+            def self.weakest(*evidence)
+              evidence.max_by { |e| RANK.fetch(e) }
+            end
+
+            def self.strongest(evidence)
+              evidence.min_by { |e| RANK.fetch(e) }
+            end
+          end
         end
       end
     end

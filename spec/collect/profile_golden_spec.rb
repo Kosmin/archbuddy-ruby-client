@@ -60,6 +60,11 @@ require "support/golden_corpus"
 # `Widget.pluck` database operation instead of an unknown boundary. Audited
 # before committing: that one edge moved, its unknown boundary node and its
 # id-map entry are gone, nothing else changed.
+#
+# RE-BASELINED A SIXTH TIME, BY recorded types (graph schema 1.10 -> 1.11). The
+# edge `provenance` enum gains `observed_type` and `asserted_type`, set only on
+# an edge that rests on a recorded type; the corpora record none. Audited
+# before committing: five changed `schema_version` lines and nothing else.
 RSpec.describe "profile migration golden" do
   Archbuddy::GoldenCorpus.corpora.each_key do |corpus|
     describe "corpus #{corpus.inspect}" do

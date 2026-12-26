@@ -21,13 +21,15 @@ module Archbuddy
             # @param table [SymbolTable]
             # @param dispatch [Dispatch] resolves a chain's steps
             # @param traced_types [#return_type_at, nil] nil when no trace ran
-            def self.default(table:, dispatch:, traced_types: nil)
+            # `records` (Collect::TypeRecords): types recorded rather than
+            # proven — asked only after every proof, and labelled as such.
+            def self.default(table:, dispatch:, traced_types: nil, records: nil)
               typer = nil
               type_of = ->(ctx) { typer.first_type(ctx) }
               chain = Strategies::ChainHop.new(
                 type_of: type_of,
                 resolve: ->(ctx, name) { typer.first_resolved(ctx) { |t| dispatch.resolve(t, name) } },
-                returns: ReturnTypes.new(table, type_of: type_of)
+                returns: ReturnTypes.new(table, type_of: type_of, records: records)
               )
               strategies = [
                 Strategies::EnclosingClass.new,
@@ -39,6 +41,7 @@ module Archbuddy
                 Strategies::RelationVerb.new(table, type_of: type_of),
                 chain
               ]
+              strategies << Strategies::RecordedInstanceVariable.new(table, records) if records && !records.empty?
               strategies << Strategies::ObservedAtRuntime.new(table, traced_types) if traced_types
               typer = new(strategies)
             end

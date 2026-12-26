@@ -255,7 +255,9 @@ module Archbuddy
             end
 
             def moved_edges(key, base_edges, targets)
-              tally = base_edges.to_h { |e| [e.to_key, [e.calls, e.usage&.dup]] }
+              # A rebound `self` call is proven from source, so a target it adds
+              # to is proven; the method's other edges keep their evidence.
+              tally = base_edges.to_h { |e| [e.to_key, [e.calls, e.usage&.dup, e.evidence]] }
               targets.each do |site, now|
                 was = @slot_targets[site].last
                 next if was == now
@@ -264,17 +266,19 @@ module Archbuddy
                 was.each { |to| shift(tally, to, usage, -1) }
                 now.each { |to| shift(tally, to, usage, +1) }
               end
-              tally.filter_map do |to, (calls, usage)|
+              tally.filter_map do |to, (calls, usage, evidence)|
                 next if calls <= 0
 
                 Raw::RawEdge.new(from_key: key, to_key: to, calls: calls,
-                                 usage: usage&.reject { |_, n| n <= 0 }&.then { |u| u.empty? ? nil : u })
+                                 usage: usage&.reject { |_, n| n <= 0 }&.then { |u| u.empty? ? nil : u },
+                                 evidence: evidence)
               end
             end
 
             def shift(tally, to, usage, by)
-              entry = tally[to] ||= [0, nil]
+              entry = tally[to] ||= [0, nil, nil]
               entry[0] += by
+              entry[2] = nil if by.positive?
               return unless usage
 
               entry[1] ||= Hash.new(0)

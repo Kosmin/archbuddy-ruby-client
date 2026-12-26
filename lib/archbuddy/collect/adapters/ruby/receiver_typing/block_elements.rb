@@ -34,9 +34,11 @@ module Archbuddy
               return {} unless profile.orm_element_verb?(call.name.to_s)
 
               name = first_parameter(block) or return {}
-              fq = model_of_relation(call) or return {}
+              fq, evidence = model_of_relation(call)
+              return {} unless fq
+
               { name => ReceiverType.new(fq: fq, lookup: :inherited_instance, via: :block_element,
-                                         exact: false, self_bound: false) }
+                                         exact: false, self_bound: false, evidence: evidence) }
             end
 
             private
@@ -53,10 +55,10 @@ module Archbuddy
 
             def model_of_relation(call)
               typed = @type_of.call(call.receiver)
-              return typed.fq if typed&.lookup == :relation
+              return [typed.fq, typed.evidence] if typed&.lookup == :relation
 
               fq = ReceiverShape.constant_fq(call.receiver) or return nil
-              fq if @table.active_record_class?(fq) && profile.orm_method?(call.name.to_s)
+              [fq, nil] if @table.active_record_class?(fq) && profile.orm_method?(call.name.to_s)
             end
 
             def profile

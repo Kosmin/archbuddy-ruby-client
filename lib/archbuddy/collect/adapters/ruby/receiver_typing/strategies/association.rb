@@ -35,7 +35,7 @@ module Archbuddy
                 return nil unless assoc&.target
 
                 ReceiverType.new(fq: assoc.target, lookup: assoc.collection ? :relation : :inherited_instance,
-                                 via: :association, exact: false, self_bound: false)
+                                 via: :association, exact: false, self_bound: false, evidence: owner.evidence)
               end
 
               private

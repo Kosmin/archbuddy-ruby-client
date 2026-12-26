@@ -113,7 +113,12 @@ module Archbuddy
       # their edges from a DSL declaration with no AST call site behind them,
       # so they keep their two-kwarg construction and get `usage: nil` for
       # free — there is no position to read, so there is no usage.
-      RawEdge = Struct.new(:from_key, :to_key, :calls, :usage, keyword_init: true) do
+      #
+      # `evidence`: nil when proven from source; :observed or :asserted when
+      # every call site on the edge rests on a type seen at run time or
+      # recorded by hand (ReceiverTyping::Evidence). Written as the graph 1.11
+      # edge `provenance` (`observed_type` / `asserted_type`).
+      RawEdge = Struct.new(:from_key, :to_key, :calls, :usage, :evidence, keyword_init: true) do
         def initialize(*)
           super
           self.calls ||= 1

@@ -251,6 +251,24 @@ module Archbuddy
         @graph_schema_accepts_usage = Validator.valid?(:graph, USAGE_PROBE_GRAPH)
       end
 
+      # An edge resting on a receiver type that did not come from source is
+      # labelled with graph 1.11's edge `provenance` members. Gated the same
+      # way as `usage`: an older engine rejects the value, so it is emitted
+      # only when accepted. (`manual`, the whole edge asserted, is the
+      # ManualOverlay's and is never written here.)
+      TYPE_PROVENANCE = { observed: "observed_type", asserted: "asserted_type" }.freeze
+
+      TYPE_PROVENANCE_PROBE_GRAPH = USAGE_PROBE_GRAPH.merge(
+        "edges" => [USAGE_PROBE_GRAPH["edges"].first.reject { |k, _| k == "usage" }
+                                                     .merge("provenance" => "observed_type")]
+      ).freeze
+
+      def self.graph_schema_accepts_type_provenance?
+        return @graph_schema_accepts_type_provenance unless @graph_schema_accepts_type_provenance.nil?
+
+        @graph_schema_accepts_type_provenance = Validator.valid?(:graph, TYPE_PROVENANCE_PROBE_GRAPH)
+      end
+
       def initialize(adapter_result, tool:, adapter:)
         @adapter_result = adapter_result
         @tool           = tool
@@ -516,6 +534,9 @@ module Archbuddy
           # regardless of insertion order.
           if edge.usage && !edge.usage.empty? && self.class.graph_schema_accepts_usage?
             hash["usage"] = edge.usage.transform_keys(&:to_s)
+          end
+          if edge.respond_to?(:evidence) && edge.evidence && self.class.graph_schema_accepts_type_provenance?
+            hash["provenance"] = TYPE_PROVENANCE.fetch(edge.evidence)
           end
 
           hash

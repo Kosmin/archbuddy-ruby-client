@@ -168,6 +168,17 @@ module Archbuddy
           end
         end
 
+        # Types recorded rather than proven (Collect::TypeRecords): written by
+        # an agent or a person, or observed in a test run. Empty when there are
+        # none, which leaves every rule as before.
+        def type_records
+          @type_records ||= begin
+            records = Archbuddy::Collect::TypeRecords.load(incremental_project_root)
+            warn "note: #{records.entries.size} recorded type(s) loaded" unless records.empty?
+            records
+          end
+        end
+
         def collect(mode: :full, base_ref: nil)
           files = Ruby::FileEnumerator.new(root, config).files
 
@@ -292,6 +303,7 @@ module Archbuddy
           AdapterResult.new(
             nodes: nodes, edges: edges, entrypoints: entrypoints,
             class_groups: class_groups(table, key_for_fq, variants),
+            type_questions: type_questions(table, acc, costly_name(table, key_for_fq, edges)),
             # Honest about metaprogramming blind spots (D-intent): these call
             # sites were detected but produce no edges (we cannot statically
             # resolve their targets). Surfaced as a diagnostic count only —
@@ -425,6 +437,48 @@ module Archbuddy
           end
         end
 
+        # The unknown types in the way of unresolved calls, most calls first,
+        # each with what an answer must be stamped with: the digest of the
+        # method's source, or of the class's file for an instance variable.
+        #
+        # Only calls that could add cost are counted: a name some application
+        # method has, where one of those methods has a subtree and no library
+        # defines it too (UnresolvedCensus's tight bound). `id`, `fetch` or a
+        # column reader cost 1 however their receiver is typed, so an answer
+        # that only unlocks those changes nothing.
+        def type_questions(table, acc, costly)
+          acc.type_questions.tally.filter_map do |(kind, owner, name), q|
+            calls = q[:calls].select { |n, _| costly.call(n) }
+            next if calls.empty?
+
+            where, digest = question_location(table, kind, owner)
+            next unless where && digest
+
+            { "kind" => kind.to_s, (kind == :ivar ? "class" : "method") => owner, "name" => name,
+              "file" => where.rel_file, "line" => where.line, "digest" => digest, "sites" => calls.values.sum,
+              "calls" => calls.sort_by { |n, c| [-c, n] }.first(5).map(&:first) }.compact
+          end.sort_by { |q| [-q["sites"], q["method"] || q["class"], q["name"].to_s] }
+        end
+
+        def costly_name(table, key_for_fq, edges)
+          out = Hash.new(0)
+          edges.each { |e| out[e.from_key] += 1 }
+          leaf = Ruby::UnresolvedCensus.leaf_by_name(table.methods.values, ->(fq) { out[key_for_fq[fq]] })
+          outside = reflection_table&.non_app_method_names || Set.new
+          ->(name) { leaf.key?(name) && !leaf[name] && !outside.include?(name) }
+        end
+
+        def question_location(table, kind, owner)
+          if kind == :ivar
+            entry = table.class_for(owner) or return nil
+            abs = File.join(incremental_project_root, entry.rel_file)
+            [entry, File.file?(abs) ? Archbuddy::Collect::TypeRecords.digest(File.read(abs)) : nil]
+          else
+            entry = table.methods[owner] or return nil
+            [entry, entry.source_digest]
+          end
+        end
+
         # Rounds of the resolution pass. Each round types parameters from what
         # the previous round's calls proved (ParameterEvidence), which can
         # resolve more calls, which can prove more parameters. The types only
@@ -451,7 +505,7 @@ module Archbuddy
               fragment.parsed_value.accept(
                 Ruby::ResolutionPass.new(table, acc, probes: probes, rel_file: fragment.rel_file,
                                          reflection: reflection_table, traced_types: traced_types,
-                                         parameter_types: types, evidence: evidence)
+                                         parameter_types: types, evidence: evidence, records: type_records)
               )
             end
             proven = evidence.types
@@ -740,6 +794,9 @@ module Archbuddy
           # method for why a default proc is forbidden here.
           usages = {}
           usage_counts = Hash.new(0)
+          # (from, to) => the evidence of each call site; the edge keeps the
+          # strongest (one proven site makes the edge proven).
+          evidence = {}
           unresolved = Hash.new(0)
           # The called NAME of every unresolved site, one entry per SITE. The
           # per-caller counts above cannot answer "how much of this could have
@@ -789,6 +846,7 @@ module Archbuddy
             end
 
             counts[[from_key, to_key]] += 1
+            (evidence[[from_key, to_key]] ||= []) << call[:evidence]
             if call[:site]
               targets = (slot_targets[call[:site]] ||= [from_key, []])[1]
               targets << to_key unless targets.include?(to_key)
@@ -808,7 +866,8 @@ module Archbuddy
             # is the honest absent, and it is what keeps `usage: {}` impossible
             # rather than merely unlikely.
             Raw::RawEdge.new(from_key: from_key, to_key: to_key, calls: calls,
-                             usage: usages.fetch([from_key, to_key], nil))
+                             usage: usages.fetch([from_key, to_key], nil),
+                             evidence: Ruby::ReceiverTyping::Evidence.strongest(evidence.fetch([from_key, to_key])))
           end
           [edges, unresolved, unresolved_names, usage_counts, slot_targets]
         end

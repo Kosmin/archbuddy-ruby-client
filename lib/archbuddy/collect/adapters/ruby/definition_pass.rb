@@ -134,7 +134,8 @@ module Archbuddy
                 escapes:   escapes,
                 # The expression whose value the method returns, typed later by
                 # ReceiverTyping::ReturnTypes once every class is known.
-                returns:   ReturnExpression.of(node.body)
+                returns:   ReturnExpression.of(node.body),
+                source_digest: Archbuddy::Collect::TypeRecords.digest(node.slice)
               )
             )
             super

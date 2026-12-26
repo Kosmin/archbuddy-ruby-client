@@ -30,7 +30,8 @@ module Archbuddy
 
                 relation = relation_type(ctx, hop) or return nil
                 ReceiverType.new(fq: relation.fq, lookup: record ? :inherited_instance : :relation,
-                                 via: :relation_verb, exact: false, self_bound: false)
+                                 via: :relation_verb, exact: false, self_bound: false,
+                                 evidence: relation.evidence)
               end
 
               private

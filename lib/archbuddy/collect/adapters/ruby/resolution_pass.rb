@@ -32,7 +32,7 @@ module Archbuddy
           attr_reader :calls, :db_ops, :meta_sites, :probe_edges,
                       :total_call_sites, :meta_resolved, :egress_counts,
                       :cco_role_unattachable, :receiver_shapes,
-                      :usage_unmapped, :self_sites
+                      :usage_unmapped, :self_sites, :type_questions
 
           def initialize
             @calls       = []          # [{from_fq:, to:{type:, ...}}]
@@ -88,6 +88,8 @@ module Archbuddy
             # the subclass `self` is, so the adapter binds these per subclass
             # (SubclassVariants).
             @self_sites = Hash.new { |h, k| h[k] = [] }
+            # Which unknown type blocks each unresolved call (TypeQuestions).
+            @type_questions = ReceiverTyping::TypeQuestions.new
           end
 
           def add_self_site(from_fq, site, name, form)
@@ -134,8 +136,12 @@ module Archbuddy
           # `site` is the Prism call node itself — the same object PathCount left
           # as a slot in the caller's flow, so the adapter can put this edge's
           # target into the arm that makes the call.
-          def add_method_edge(from_fq, to_fq, usage: nil, site: nil)
-            @calls << { from_fq: from_fq, to: { type: :method, fq: to_fq }, usage: usage, site: site }
+          # `evidence` (ReceiverTyping::Evidence): nil when the call site is
+          # proven from source, :observed / :asserted when it rests on a type
+          # seen at run time or recorded by hand.
+          def add_method_edge(from_fq, to_fq, usage: nil, site: nil, evidence: nil)
+            @calls << { from_fq: from_fq, to: { type: :method, fq: to_fq }, usage: usage, site: site,
+                        evidence: evidence }
           end
 
           # db_ops collapse by Class.method (resolver db_op_symbol), so one node
@@ -152,9 +158,10 @@ module Archbuddy
           # the HOMOGENEOUS-BY-CONSTRUCTION note above is about the ORM VERB,
           # which usage explicitly is not — many sites collapsing onto one
           # db_op node can consume its result differently.
-          def add_db_op_edge(from_fq, symbol, class_fq, cco_role: nil, usage: nil, site: nil)
+          def add_db_op_edge(from_fq, symbol, class_fq, cco_role: nil, usage: nil, site: nil, evidence: nil)
             @db_ops[symbol] ||= { class_fq: class_fq, cco_role: cco_role }
-            @calls << { from_fq: from_fq, to: { type: :db_op, fq: symbol }, usage: usage, site: site }
+            @calls << { from_fq: from_fq, to: { type: :db_op, fq: symbol }, usage: usage, site: site,
+                        evidence: evidence }
           end
 
           # `category` (v0.10 W2-C, optional): the EgressProbe's egress
@@ -269,16 +276,18 @@ module Archbuddy
           # collects what this round's calls prove for the next. Both
           # optional: without them parameters stay unknown, as before.
           def initialize(symbol_table, accumulator, probes: [], rel_file: nil, reflection: nil,
-                         traced_types: nil, parameter_types: {}, evidence: nil)
+                         traced_types: nil, parameter_types: {}, evidence: nil, records: nil)
             @table     = symbol_table
             @acc       = accumulator
             # OPTIONAL boot-reflection table, forwarded to the resolver's R3.5
             # tier. nil (the historical construction) leaves every rule untouched.
             @resolver  = RubyResolver.new(symbol_table, probes: probes, reflection: reflection,
-                                          traced_types: traced_types)
+                                          traced_types: traced_types, records: records)
             @rel_file  = rel_file
             @namespace = []
             @method_stack = [] # fq symbols of enclosing methods
+            @param_stack  = [] # parameter names of enclosing defs (TypeQuestions)
+            @block_names  = [] # variables the enclosing blocks declare
             # Grape handler-context tracking (W2) — MIRRORS DefinitionPass so the
             # endpoint FQ pushed here is byte-identical to the FQ minted there
             # (F5 ordinal parity): per-Pass-instance (per-file) state, same
@@ -319,6 +328,7 @@ module Archbuddy
             @accessor_returns = Hash.new { |h, k| h[k] = {} }
             @parameter_types  = parameter_types
             @evidence         = evidence
+            @records          = records
             # Block parameters typed from the relation the block iterates,
             # keyed by the block node until the walk reaches it.
             @block_elements   = ReceiverTyping::BlockElements.new(symbol_table, type_of: ->(v) { value_type(v) })
@@ -360,6 +370,7 @@ module Archbuddy
             fq_symbol = owner_fq.empty? ? node.name.to_s : "#{owner_fq}#{sep}#{node.name}"
 
             @method_stack.push(fq_symbol)
+            @param_stack.push(node.parameters ? ReceiverTyping::ParameterSignature.of(node.parameters).names : [])
             # Locals never leak across methods (L1): reset on def entry. The
             # class-scoped ivar/accessor maps (built by the pre-scan) persist.
             reset_locals!
@@ -385,6 +396,7 @@ module Archbuddy
             super
           ensure
             @method_stack.pop
+            @param_stack.pop
           end
 
           def visit_call_node(node)
@@ -480,6 +492,7 @@ module Archbuddy
               # "is this unresolved" predicate and the shape classification both
               # belong to the tally; this pass only supplies the pair.
               @acc.receiver_shapes.observe(ctx, resolution)
+              ask_for_type(ctx, resolution)
               if ctx.enclosing_class
                 form = if ReceiverShape.self?(node.receiver) then "#"
                        elsif ReceiverShape.self_class?(node.receiver) then "."
@@ -590,18 +603,20 @@ module Archbuddy
               if resolution.provenance == Probes::DispatchProbe.probe_name
                 @acc.tally_cco_role_unattachable(:queue_dispatch_in_tree)
               end
-              @acc.add_method_edge(from_fq, resolution.target_fq, usage: usage, site: node)
+              @acc.add_method_edge(from_fq, resolution.target_fq, usage: usage, site: node,
+                                                                  evidence: resolution.evidence)
               # A subclass override may run instead: one edge per method, all
               # on the same call site, so the caller's flow sees a choice.
               Array(resolution.overrides).each do |override_fq|
-                @acc.add_method_edge(from_fq, override_fq, usage: usage, site: node)
+                @acc.add_method_edge(from_fq, override_fq, usage: usage, site: node, evidence: resolution.evidence)
               end
             when :external
               if resolution.kind == "db_op"
                 # L3: a db_op is a plain COST-1 terminal — no sink spec derived.
                 # W3 (C6): the ORM verb's INERT role rides along.
                 @acc.add_db_op_edge(from_fq, resolution.target_fq, enclosing_class_fq,
-                                    cco_role: resolution.cco_role, usage: usage, site: node)
+                                    cco_role: resolution.cco_role, usage: usage, site: node,
+                                    evidence: resolution.evidence)
               else
                 # v0.10 W2-C: carry the EgressProbe's category (nil for the
                 # generic R9 fallthrough) and tally it (nil → :generic, CR-3).
@@ -674,10 +689,38 @@ module Archbuddy
             @block_seeds[node.block] = seeds unless seeds.empty?
           end
 
+          # An unresolved call: note which unknown type stands in its way.
+          def ask_for_type(ctx, resolution)
+            return unless resolution.tier == RubyResolver::UNRESOLVED_TIER
+
+            params = (@param_stack.last || []) - @block_names.flatten
+            @acc.type_questions.observe(ctx, def_fq: @param_stack.empty? ? nil : @method_stack.last,
+                                             def_params: params,
+                                             resolve: ->(inner) { @resolver.resolve(inner) },
+                                             type_of: ->(c) { @resolver.type_of_value(c) })
+          end
+
           # The method's parameters, typed by what its callers proved.
+          #
+          # A parameter no caller proves may still have a recorded type
+          # (TypeRecords), valid while the method's source is unchanged.
           def enter_parameters(fq, params)
             @evidence&.define(fq, params)
-            @parameter_types.fetch(fq, {}).each { |name, type| @locals.seed(name, type) }
+            proven = @parameter_types.fetch(fq, {})
+            proven.each { |name, type| @locals.seed(name, type) }
+            seed_recorded_parameters(fq, params, proven)
+          end
+
+          def seed_recorded_parameters(fq, params, proven)
+            return if @records.nil? || @records.empty? || params.nil?
+
+            digest = @table.methods[fq]&.source_digest or return
+            ReceiverTyping::ParameterSignature.of(params).names.each do |name|
+              next if proven.key?(name)
+
+              record = @records.param(fq, name, digest: digest)
+              @locals.seed(name, ReceiverTyping::ReceiverType.recorded(record, via: :recorded_type)) if record
+            end
           end
 
           # What this call passes, for the next round's parameter types. Only
@@ -719,10 +762,12 @@ module Archbuddy
             names = node.locals.map(&:to_s)
             return yield if names.empty?
 
+            @block_names.push(names)
             saved = names.each_with_object({}) { |n, acc| acc[n] = @local_types.delete(n) if @local_types.key?(n) }
             begin
               @locals.shadow(names) { yield }
             ensure
+              @block_names.pop
               names.each { |n| @local_types.delete(n) }
               @local_types.merge!(saved)
             end

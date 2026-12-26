@@ -68,7 +68,7 @@ module Archbuddy
           #                 is the only method this call can run.
           Resolution = Struct.new(
             :tier, :action, :target_fq, :kind, :provenance, :egress_category, :cco_role,
-            :overrides, keyword_init: true
+            :overrides, :evidence, keyword_init: true
           )
 
           # The tier name the R9 fallthrough stamps. Named as a CONSTANT so the
@@ -78,7 +78,7 @@ module Archbuddy
           # / C13).
           UNRESOLVED_TIER = :external
 
-          def initialize(table, probes: [], reflection: nil, traced_types: nil)
+          def initialize(table, probes: [], reflection: nil, traced_types: nil, records: nil)
             @table  = table
             @probes = probes
             # OPTIONAL boot-reflection method table. nil when reflection did not
@@ -91,7 +91,7 @@ module Archbuddy
             @traced_types = traced_types
             @dispatch = ReceiverTyping::Dispatch.new(table, reflection: reflection)
             @typer    = ReceiverTyping::Typer.default(table: table, dispatch: @dispatch,
-                                                     traced_types: traced_types)
+                                                     traced_types: traced_types, records: records)
           end
 
           # The proven type of the value `ctx.receiver` names, or nil.
